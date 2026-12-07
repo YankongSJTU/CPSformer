@@ -434,19 +434,22 @@ CPSformer/
 ├── README.md
 ├── requirements.txt
 ├── LICENSE
-├── scripts/                    # One-click scripts
-│   ├── setup_env.sh
-│   ├── 1_prepare_data.sh
-│   ├── 2_train_finetune.sh
-│   ├── 3_extract_features.sh
-│   └── 4_run_downstream.sh
-├── train_single_cohort.py     # Main training script
-├── prepare_data.py            # Data preparation pipeline
-├── extract_cps_features.py    # Feature extraction
-├── utils/
-│   ├── DataSets.py             # DatasetLoader
-│   ├── models.py                # MILCellModelmerge (GAT + Transformer)
-│   └── utils.py                # Loss functions (NTXentLoss, SupConLoss, etc.)
+├── scripts/                    # All pipeline code + one-click workflow
+│   ├── setup_env.sh            # conda env + dependencies
+│   ├── 1_prepare_data.sh ... 5_stress_tests.sh   # one-click pipeline
+│   ├── 2b_train_enhanced.sh    # Enhanced backbone (CPSformer-E)
+│   ├── prepare_data.py         # data preparation pipeline
+│   ├── train_single_cohort.py  # original single-cohort trainer
+│   ├── train_variant.py        # controlled-variant trainer (revision)
+│   ├── train_enhanced.py       # Enhanced backbone trainer
+│   ├── models.py               # MILCellModelmerge + MILCellModelV2
+│   ├── eval_suite.py / metrics_suite.py           # training-consistent evaluation
+│   ├── mosaic_test.py / mosaic_stats400.py        # population-motif protocol
+│   ├── survival_threeway.py / mutation_canonical.py / fusion_test.py /
+│   │   classify_crossmodel.py                     # canonical downstream
+│   ├── extract_uni2_cellfeats.py / cluster_ids.py # UNI2 cell-feature / phenotype caches
+│   ├── make_figures.py / make_fig4_mosaic.py / make_supplementary_v3.py / md2docx.py
+│   └── utils/                  # datasets / loaders / losses
 ├── nucseg_modules/
 │   ├── nucseg_pipeline.py     # Segmentation orchestrator
 │   ├── nucseg_deeplabv3.py    # DeepLabV3 segmentation (PyTorch)
@@ -485,32 +488,32 @@ This project is released under the BSD 3-Clause License. See [LICENSE](LICENSE) 
 The repository now carries the **complete revised pipeline** accompanying the
 Patterns submission, in place at the top level. Headline changes:
 
-- **Corrected, training-consistent evaluation** (`eval_suite.py` /
-  `metrics_suite.py`): the legacy evaluation divided coordinates by 1000
+- **Corrected, training-consistent evaluation** (`scripts/eval_suite.py` /
+  `scripts/metrics_suite.py`): the legacy evaluation divided coordinates by 1000
   (collapsing every positional-embedding index to 0) and omitted ImageNet
   normalization; Task-B labels were swapped. Both are fixed, with bootstrap
   CIs and paired Wilcoxon tests throughout.
-- **Real two-scale graph with functional edge weights** (`models.py`,
+- **Real two-scale graph with functional edge weights** (`scripts/models.py`,
   `MILCellModelV2`): disjoint rank rings (local = self + 7 nearest; global =
   ranks 8–39) and distance-decay weights fed into attention (`edge_dim=1`).
   Ablations report nulls honestly (neither change helps retrieval).
-- **Enhanced backbone (CPSformer-E)** (`extract_uni2_cellfeats.py` →
-  `train_enhanced.py`): the identical graph stack pre-trained directly on
-  UNI2 cell-crop embeddings; evaluated via `eval_suite.py --kind enh`.
-- **Mosaic protocol** (`mosaic_test.py` + `mosaic_stats400.py`): the direct,
+- **Enhanced backbone (CPSformer-E)** (`scripts/extract_uni2_cellfeats.py` →
+  `scripts/train_enhanced.py`): the identical graph stack pre-trained directly on
+  UNI2 cell-crop embeddings; evaluated via `scripts/eval_suite.py --kind enh`.
+- **Mosaic protocol** (`scripts/mosaic_test.py` + `scripts/mosaic_stats400.py`): the direct,
   annotation-free test of population-motif similarity (400 anchors).
-- **Canonical, leak-free downstream benchmarks** (`survival_threeway.py`,
-  `mutation_canonical.py`, `fusion_test.py`, `classify_crossmodel.py`).
+- **Canonical, leak-free downstream benchmarks** (`scripts/survival_threeway.py`,
+  `scripts/mutation_canonical.py`, `scripts/fusion_test.py`, `scripts/classify_crossmodel.py`).
 
 One-click workflow:
 
 ```bash
-bash 1_prepare_data.sh      # WSI -> regions -> DeepLabv3(HENUC1000)+watershed -> cells pkl
-bash 2_train.sh             # pre-train CPSformer + all controlled variants
-bash 2b_train_enhanced.sh   # Enhanced backbone: UNI2 cell-feature cache + training
-bash 3_extract_features.sh  # downstream features + stress-test feature caches
-bash 4_run_downstream.sh    # survival (3-way) / mutation / classification / MSI / fusion
-bash 5_stress_tests.sh      # stress suite + mosaic protocol + metrics with CIs
+bash scripts/1_prepare_data.sh      # WSI -> regions -> DeepLabv3(HENUC1000)+watershed -> cells pkl
+bash scripts/2_train.sh             # pre-train CPSformer + all controlled variants
+bash scripts/2b_train_enhanced.sh   # Enhanced backbone: UNI2 cell-feature cache + training
+bash scripts/3_extract_features.sh  # downstream features + stress-test feature caches
+bash scripts/4_run_downstream.sh    # survival (3-way) / mutation / classification / MSI / fusion
+bash scripts/5_stress_tests.sh      # stress suite + mosaic protocol + metrics with CIs
 ```
 
 GPU selection must be via shell-level `CUDA_VISIBLE_DEVICES` (not in-Python
