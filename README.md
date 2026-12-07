@@ -479,3 +479,40 @@ This project is released under the BSD 3-Clause License. See [LICENSE](LICENSE) 
 - Foundation model features: [UNI2](https://github.com/mahmoodlab/UNI), [CONCH](https://github.com/MahmoodLab/CONCH), [TITAN](https://github.com/dccxi/TITAN),[CHIEF](https://github.com/hms-dbmi/CHIEF).
 - Nucleus segmentation models trained on H&E histopathology datasets
 - TCGA project for providing publicly available cancer genomics and pathology data
+
+## Updated pipeline (December 2026) — corrected evaluation & the mosaic protocol
+
+The repository now carries the **complete revised pipeline** accompanying the
+Patterns submission, in place at the top level. Headline changes:
+
+- **Corrected, training-consistent evaluation** (`eval_suite.py` /
+  `metrics_suite.py`): the legacy evaluation divided coordinates by 1000
+  (collapsing every positional-embedding index to 0) and omitted ImageNet
+  normalization; Task-B labels were swapped. Both are fixed, with bootstrap
+  CIs and paired Wilcoxon tests throughout.
+- **Real two-scale graph with functional edge weights** (`models.py`,
+  `MILCellModelV2`): disjoint rank rings (local = self + 7 nearest; global =
+  ranks 8–39) and distance-decay weights fed into attention (`edge_dim=1`).
+  Ablations report nulls honestly (neither change helps retrieval).
+- **Enhanced backbone (CPSformer-E)** (`extract_uni2_cellfeats.py` →
+  `train_enhanced.py`): the identical graph stack pre-trained directly on
+  UNI2 cell-crop embeddings; evaluated via `eval_suite.py --kind enh`.
+- **Mosaic protocol** (`mosaic_test.py` + `mosaic_stats400.py`): the direct,
+  annotation-free test of population-motif similarity (400 anchors).
+- **Canonical, leak-free downstream benchmarks** (`survival_threeway.py`,
+  `mutation_canonical.py`, `fusion_test.py`, `classify_crossmodel.py`).
+
+One-click workflow:
+
+```bash
+bash 1_prepare_data.sh      # WSI -> regions -> DeepLabv3(HENUC1000)+watershed -> cells pkl
+bash 2_train.sh             # pre-train CPSformer + all controlled variants
+bash 2b_train_enhanced.sh   # Enhanced backbone: UNI2 cell-feature cache + training
+bash 3_extract_features.sh  # downstream features + stress-test feature caches
+bash 4_run_downstream.sh    # survival (3-way) / mutation / classification / MSI / fusion
+bash 5_stress_tests.sh      # stress suite + mosaic protocol + metrics with CIs
+```
+
+GPU selection must be via shell-level `CUDA_VISIBLE_DEVICES` (not in-Python
+`os.environ`). Pre-trained weights (all variants + the Enhanced backbone) are
+on the linked Google Drive. Result figures/tables are not stored in Git.
