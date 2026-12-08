@@ -426,6 +426,7 @@ Download pre-trained model weights before running inference or fine-tuning:
 | Cell Encoder | `checkpoints/checkpoints_cellfeature/model.pth` | 43 MB | Distilled ResNet-18 cell feature extractor (from UNI2) |
 | Nucleus Segmentation | `checkpoints/nucseg_deeplabv3/models/model.pth` | 152 MB | DeepLabV3 (ResNet50) for automatic nucleus segmentation |
 | Revision checkpoints (9 variants) | `checkpoints_revision_best.zip` | 485 MB | best_model.pth for full_v2, full_v2_enh (CPSformer-E), and 7 ablation/control variants + MANIFEST — [Google Drive](https://drive.google.com/file/d/1mYg4jUbbfYqqJnZXBeHGfqMKVQKSd-bz/view?usp=sharing) |
+| Typed control checkpoint | `full_v2_enh_typed.zip` | 24 MB | Morphology-typed Enhanced backbone (16-cluster phenotype embedding control) — [Google Drive](https://drive.google.com/file/d/1I0g7-KobSNuJbDx4fLGfTDP0BufqtXo4/view?usp=sharing) |
 
 
 ## Project Structure
