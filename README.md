@@ -425,6 +425,7 @@ Download pre-trained model weights before running inference or fine-tuning:
 | CPSformer (SupCon) | `checkpoints/best_model.pth` | 118 MB | Full model with SupCon pre-training on 24 TCGA cohorts |
 | Cell Encoder | `checkpoints/checkpoints_cellfeature/model.pth` | 43 MB | Distilled ResNet-18 cell feature extractor (from UNI2) |
 | Nucleus Segmentation | `checkpoints/nucseg_deeplabv3/models/model.pth` | 152 MB | DeepLabV3 (ResNet50) for automatic nucleus segmentation |
+| Revision checkpoints (9 variants) | `checkpoints_revision_best.zip` | 485 MB | best_model.pth for full_v2, full_v2_enh (CPSformer-E), and 7 ablation/control variants + MANIFEST — [Google Drive](https://drive.google.com/file/d/1mYg4jUbbfYqqJnZXBeHGfqMKVQKSd-bz/view?usp=sharing) |
 
 
 ## Project Structure
@@ -517,5 +518,5 @@ bash scripts/5_stress_tests.sh      # stress suite + mosaic protocol + metrics w
 ```
 
 GPU selection must be via shell-level `CUDA_VISIBLE_DEVICES` (not in-Python
-`os.environ`). Pre-trained weights (all variants + the Enhanced backbone) are
-on the linked Google Drive. Result figures/tables are not stored in Git.
+`os.environ`). Pre-trained weights for all revision variants and the Enhanced backbone are
+in [`checkpoints_revision_best.zip`](https://drive.google.com/file/d/1mYg4jUbbfYqqJnZXBeHGfqMKVQKSd-bz/view?usp=sharing) (see the table above). Result figures/tables are not stored in Git.
