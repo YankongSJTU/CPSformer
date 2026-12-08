@@ -132,7 +132,7 @@ def main():
     anchors = [i for i in idxs[:N_ANCHORS]]
 
     # models
-    from models import MILCellModelV2
+    from models_v2 import MILCellModelV2
     sys.path.insert(0, '/export/home/kongyan/project/cellformer2/revision')
     from eval_suite import load_v2, load_fm, load_enh, enh_feat
 
@@ -143,6 +143,7 @@ def main():
         ('UNI2', lambda: load_fm('UNI2', device)),
         ('ResNet50', lambda: load_fm('ResNet50', device)),
         ('CONCH', lambda: load_fm('CONCH', device)),
+        ('CPSformer_enh_typed', lambda: load_enh('./checkpoints_revision/full_v2_enh_typed/best_model.pth', device)),
     ]:
         model = loader()
         same_sims, mixed_sims = [], []
@@ -158,7 +159,7 @@ def main():
             diff_cands = [j for j in idxs if types[j] != types[ai]]
             mixed_partners = rng.sample(diff_cands, 3)
 
-            if model_name in ('CPSformer', 'CPSformer_enh'):
+            if model_name in ('CPSformer', 'CPSformer_enh', 'CPSformer_enh_typed'):
                 if model_name == 'CPSformer':
                     embed = lambda mv, dv: cps_embed(model, mv, dv)
                 else:

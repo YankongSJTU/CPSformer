@@ -413,3 +413,368 @@ class MILCellModelmerge(nn.Module):
 
         return final_feature, embedded, class_logits
 
+
+
+# ──────────────────────────────────────────────────────────────
+# CPSformer revision model (MILCellModelV2) — replaces the former
+# models_v2.py: real two-scale graph (disjoint rank rings), functional
+# edge weights (edge_dim=1), controlled variants + Enhanced backbone
+# (+ optional phenotype-typed node input, uni2_typed).
+# ──────────────────────────────────────────────────────────────
+"""
+models_v2.py — CPSformer revision variants (for SCLS rebuttal experiments)
+
+Extends the original MILCellModelmerge with:
+  1. REAL two-scale graphs:  local  = k_local nearest neighbours (self-loop included)
+                             global = neighbours of rank [global_rank_start, global_rank_end)
+                             (the original code used k=8/self-incl and global_k=7/non-self,
+                              which select the SAME 7 neighbours — no multi-scale effect)
+  2. Functional edge weights: GATConv(edge_dim=1) so the exponential-decay weights of
+     Eq. (1) actually participate in attention (original code computed weights but
+     GATConv silently ignored them because edge_dim was None)
+  3. Controlled node-input ablations:
+       node_input='visual'    — distilled ResNet-18 features (default, frozen encoder)
+       node_input='coord_only'— a single shared learnable embedding replaces ALL visual
+                                features, so the model sees only count + coordinates
+  4. Graph encoder baselines: graph_mode in {multi, k1, k2, gcn, sage}
+
+Everything else (projection, position embedding, Transformer, dual pooling, MLP head,
+auxiliary classifier) is kept identical to the original so results are comparable.
+"""
+
+import os
+import torch
+import torchvision
+import torch.nn as nn
+import torch.nn.functional as F
+import torch.utils.checkpoint as cp
+import torchvision.models as models
+import numpy as np
+from torch_geometric.nn import GATConv, GCNConv, SAGEConv
+from torch_geometric.utils import coalesce
+
+from models import PositionEmbedding2D_SingleSample, SparseMultiheadAttention
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Two-scale spatial graph construction (real multi-scale version)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def generate_two_scale_edges(
+    pos: torch.Tensor,
+    k_local: int = 8,                 # local neighbours, self-loop INCLUDED
+    global_rank_start: int = 8,       # first non-self rank used by global scale
+    global_rank_end: int = 40,        # exclusive end: ranks [8, 40) → 32 long-range links
+    sigma: float = 2.0,               # decay scale in z-scored distance units
+    global_weight: float = 0.3,       # multiplicative down-weighting of global edges
+    mode: str = "multi",              # 'multi' | 'k1' | 'k2'
+):
+    """
+    Returns (edge_index [2, E], edge_weight [E]).
+
+    mode='multi' : local ∪ global edges (duplicates resolved by max weight)
+    mode='k1'    : local edges only
+    mode='k2'    : global edges only
+
+    Edge weight: w_ij = exp(−d_ij / sigma) on z-scored Euclidean distance;
+    global edges additionally scaled by `global_weight`.
+    """
+    if pos.dim() == 1:
+        pos = pos.unsqueeze(0)
+    n, device = pos.size(0), pos.device
+
+    if n <= 1:
+        return (torch.zeros((2, 0), dtype=torch.long, device=device),
+                torch.zeros(0, device=device))
+
+    k_local = min(k_local, n)
+    r_start = min(global_rank_start, n)      # rank 0 is self (distance 0)
+    r_end = min(global_rank_end, n)
+
+    mu = pos.mean(dim=0, keepdim=True)
+    sig = pos.std(dim=0, unbiased=False).clamp(min=1e-8)
+    pos_n = (pos - mu) / sig
+
+    D = torch.cdist(pos_n, pos_n)            # [N, N], sorted ranks along dim=1
+
+    eis, ews = [], []
+
+    if mode in ("multi", "k1") and k_local > 0:
+        _, col_l = D.topk(k_local, dim=1, largest=False)      # ranks 0..k_local-1 (incl self)
+        row_l = torch.arange(n, device=device).view(-1, 1).expand(n, k_local)
+        ei_l = torch.stack([row_l.reshape(-1), col_l.reshape(-1)])
+        ew_l = torch.exp(-D[ei_l[0], ei_l[1]] / sigma)
+        eis.append(ei_l); ews.append(ew_l)
+
+    if mode in ("multi", "k2") and r_end > r_start:
+        # global neighbours: ranks [r_start, r_end) — genuinely LONG-RANGE links,
+        # disjoint from the local scale by construction.
+        _, col_g = D.topk(r_end, dim=1, largest=False)        # ranks 0..r_end-1
+        col_g = col_g[:, r_start:r_end]
+        k_g = col_g.size(1)
+        row_g = torch.arange(n, device=device).view(-1, 1).expand(n, k_g)
+        ei_g = torch.stack([row_g.reshape(-1), col_g.reshape(-1)])
+        ew_g = global_weight * torch.exp(-D[ei_g[0], ei_g[1]] / sigma)
+        eis.append(ei_g); ews.append(ew_g)
+
+    if not eis:
+        return (torch.zeros((2, 0), dtype=torch.long, device=device),
+                torch.zeros(0, device=device))
+
+    ei = torch.cat(eis, dim=1)
+    ew = torch.cat(ews)
+    ei, ew = coalesce(ei, ew, n, reduce='max')
+    return ei, ew
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Model
+# ─────────────────────────────────────────────────────────────────────────────
+
+class MILCellModelV2(nn.Module):
+    """
+    CPSformer revision model.  All constructor flags default to the configuration
+    used by `full_v2` (the candidate new main model).
+
+    graph_mode:
+      'multi' — two-scale graph (local + global) encoded by GAT stack
+      'k1'    — local-scale graph only, GAT stack
+      'k2'    — global-scale graph only, GAT stack
+      'gcn'   — two-scale graph, 2-layer GCN instead of GAT
+      'sage'  — two-scale graph, 2-layer SAGE instead of GAT
+    use_edge_weights:
+      True  — GAT receives the Eq. (1) weights as 1-d edge features (edge_dim=1);
+              GCN/SAGE consume them natively as edge_weight
+      False — weights only resolve graph construction; encoders see plain topology
+    node_input:
+      'visual'      — frozen distilled ResNet-18 features (default)
+      'coord_only'  — one shared learnable embedding for every cell (no visual input)
+      'uni2_cached' — x carries precomputed UNI2 cell features [B, N, 1536]
+                      (Enhanced backbone; no cell encoder is built)
+    encoder_init:
+      'distilled' — load distilled ResNet-18 checkpoint (frozen)
+      'random'    — randomly initialised ResNet-18 (frozen) — data-efficiency control
+    """
+
+    def __init__(
+        self,
+        embedding_size=512,
+        uni2_dim=1536,
+        num_classes=24,
+        num_heads=2,
+        d_model=256,
+        hidden_dim=1024,
+        num_layers=2,
+        output_dim=1024,
+        num_gat_layers=2,
+        distilled_path="./checkpoints_cell/model.pth",
+        use_gradient_checkpointing=False,
+        encoder_chunk_size=0,
+        # ── revision flags ──
+        graph_mode="multi",
+        use_edge_weights=True,
+        node_input="visual",
+        encoder_init="distilled",
+        k_local=8,
+        global_rank_start=8,
+        global_rank_end=40,
+        pos_scale=2.0,
+        n_types=16,
+    ):
+        super().__init__()
+        self.graph_mode = graph_mode
+        self.use_edge_weights = use_edge_weights
+        self.node_input = node_input
+        self.use_gradient_checkpointing = use_gradient_checkpointing
+        self.encoder_chunk_size = encoder_chunk_size
+        self.k_local = k_local
+        self.global_rank_start = global_rank_start
+        self.global_rank_end = global_rank_end
+        self.pos_scale = pos_scale
+        self.d_model = d_model
+        self.n_types = n_types  # only used by uni2_typed
+
+        # 1. Cell visual encoder (frozen feature extractor)
+        if node_input in ("uni2_cached", "uni2_typed"):
+            self.cell_encoder = None
+            if node_input == "uni2_typed":
+                # learnable phenotype-type embedding added to node features
+                self.type_embedding = nn.Embedding(n_types, d_model)
+        elif node_input == "visual":
+            self.cell_encoder = torchvision.models.resnet18(
+                weights=torchvision.models.ResNet18_Weights.IMAGENET1K_V1
+                if encoder_init == "imagenet" else None)
+            self.cell_encoder.fc = nn.Identity()
+            if encoder_init == "distilled" and distilled_path and os.path.exists(distilled_path):
+                print(f"[models_v2] Loading distilled weights: {distilled_path}")
+                self.cell_encoder.load_state_dict(
+                    torch.load(distilled_path, map_location='cpu'))
+            elif encoder_init == "random":
+                print("[models_v2] Using RANDOM-INIT ResNet-18 (control)")
+            for p in self.cell_encoder.parameters():
+                p.requires_grad = False
+        else:  # coord_only: no visual encoder at all
+            self.cell_encoder = None
+            # a single shared learnable "cell identity" embedding
+            self.shared_cell_embed = nn.Parameter(torch.randn(embedding_size) * 0.02)
+
+        # 2. Feature projection + position embedding
+        in_dim = uni2_dim if node_input in ("uni2_cached", "uni2_typed") else embedding_size
+        self.embedding = nn.Linear(in_dim, d_model)
+        self.position_embedding = PositionEmbedding2D_SingleSample(
+            max_x=1001, max_y=1001, d_model=d_model)
+
+        # 3. Graph encoder
+        if graph_mode in ("multi", "k1", "k2"):
+            gat_kwargs = dict(edge_dim=1) if use_edge_weights else {}
+            self.gat_layers = nn.ModuleList([
+                GATConv(d_model, d_model // num_heads, heads=num_heads,
+                        concat=True, **gat_kwargs)
+                for _ in range(num_gat_layers)
+            ])
+        elif graph_mode == "gcn":
+            self.gat_layers = nn.ModuleList([
+                GCNConv(d_model, d_model) for _ in range(num_gat_layers)])
+        elif graph_mode == "sage":
+            # SAGEConv in this PyG build does not accept scalar edge weights;
+            # the GraphSAGE baseline therefore runs on graph topology only.
+            self.gat_layers = nn.ModuleList([
+                SAGEConv(d_model, d_model) for _ in range(num_gat_layers)])
+        else:
+            raise ValueError(f"unknown graph_mode {graph_mode}")
+        self.layer_norm = nn.LayerNorm(d_model)
+
+        # 4. Transformer
+        enc_layer = nn.TransformerEncoderLayer(
+            d_model=d_model, nhead=num_heads,
+            dim_feedforward=hidden_dim, batch_first=True)
+        self.shared_transformer = nn.TransformerEncoder(enc_layer, num_layers=num_layers)
+
+        # 5. Dual pooling
+        self.num_queries = 4
+        self.query_embed = nn.Embedding(self.num_queries, d_model)
+        self.attention_pooling = SparseMultiheadAttention(
+            embed_dim=d_model, num_heads=num_heads,
+            batch_first=True, sparsity_factor=0.3)
+
+        # 6. MLP + classifier
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model * (1 + self.num_queries), 1024),
+            nn.ReLU(), nn.LayerNorm(1024), nn.Dropout(0.3),
+            nn.Linear(1024, output_dim),
+            nn.ReLU(), nn.LayerNorm(output_dim),
+            nn.Linear(output_dim, output_dim),
+        )
+        self.classifier = nn.Sequential(
+            nn.Linear(output_dim, 512), nn.ReLU(),
+            nn.Linear(512, 256), nn.ReLU(),
+            nn.Linear(256, num_classes),
+        )
+
+    # ------------------------------------------------------------------
+    def _node_features(self, x, masks):
+        """Return projected node features [B, N_max, d].  x may be None for coord_only."""
+        B, N_max = masks.shape
+        device = masks.device
+        if self.node_input in ("uni2_cached", "uni2_typed"):
+            # x: [B, N_max, 1536] precomputed UNI2 cell features (padded)
+            return self.embedding(x)
+        if self.node_input == "coord_only":
+            base = self.shared_cell_embed.to(device)                      # [512]
+            base = base.unsqueeze(0).unsqueeze(0).expand(B, N_max, -1)    # [B,N,512]
+            return self.embedding(base)
+        # visual path
+        C, H, W = x.shape[2], x.shape[3], x.shape[4]
+        with torch.no_grad():
+            flat_x = x.reshape(-1, C, H, W)
+            if self.encoder_chunk_size > 0 and flat_x.size(0) > self.encoder_chunk_size:
+                parts = []
+                for s in range(0, flat_x.size(0), self.encoder_chunk_size):
+                    e = min(s + self.encoder_chunk_size, flat_x.size(0))
+                    parts.append(self.cell_encoder(flat_x[s:e]))
+                cell_feats = torch.cat(parts, dim=0)
+            else:
+                cell_feats = self.cell_encoder(flat_x)
+        return self.embedding(cell_feats).view(B, N_max, -1)
+
+    # ------------------------------------------------------------------
+    def forward(self, x, cellposes, masks, tids=None):
+        """
+        x         : [B, N_max, 3, H, W] cell patches (ignored when coord_only/
+                    uni2_cached, where x carries [B, N_max, 1536] features)
+        cellposes : [B, N_max, 2] raw pixel coords [0, 1000)
+        masks     : [B, N_max] validity mask
+        tids      : [B, N_max] long — phenotype cluster ids (uni2_typed only)
+        """
+        B, N_max = masks.shape
+        device = masks.device
+
+        embedded = self._node_features(x, masks)                # [B, N, d]
+
+        gat_out, pad_mask = [], []
+        for i in range(B):
+            vm = masks[i].bool()
+            feat = embedded[i][vm]
+            ppos = cellposes[i][vm]
+
+            if feat.size(0) == 0:
+                gat_out.append(torch.zeros(N_max, self.d_model, device=device))
+                pad_mask.append(torch.ones(N_max, dtype=torch.bool, device=device))
+                continue
+
+            pos_emb = self.position_embedding(ppos)
+            x_graph = feat + pos_emb * self.pos_scale
+            if tids is not None:
+                x_graph = x_graph + self.type_embedding(tids[i][vm])
+
+            ei, ew = generate_two_scale_edges(
+                ppos,
+                k_local=self.k_local,
+                global_rank_start=self.global_rank_start,
+                global_rank_end=self.global_rank_end,
+                mode=("multi" if self.graph_mode in ("multi", "gcn", "sage")
+                      else self.graph_mode),
+            )
+
+            for gconv in self.gat_layers:
+                res = x_graph
+                if isinstance(gconv, GATConv):
+                    if self.use_edge_weights:
+                        x_graph = gconv(x_graph, ei, ew.unsqueeze(-1))
+                    else:
+                        x_graph = gconv(x_graph, ei)
+                else:  # GCNConv accepts edge_weight natively; SAGEConv does not
+                    if self.use_edge_weights and isinstance(gconv, GCNConv):
+                        x_graph = gconv(x_graph, ei, ew)
+                    else:
+                        x_graph = gconv(x_graph, ei)
+                x_graph = self.layer_norm(x_graph + res)
+
+            full = torch.zeros(N_max, self.d_model, device=device)
+            full[vm] = x_graph
+            gat_out.append(full)
+            pad_mask.append(~vm)
+
+        gat_out = torch.stack(gat_out)
+        pad_mask = torch.stack(pad_mask)
+
+        if self.use_gradient_checkpointing and self.training:
+            tr_out = cp.checkpoint(
+                self.shared_transformer, gat_out,
+                src_key_padding_mask=pad_mask, use_reentrant=False)
+        else:
+            tr_out = self.shared_transformer(gat_out, src_key_padding_mask=pad_mask)
+        tr_out = self.layer_norm(tr_out)
+
+        mexp = masks.unsqueeze(-1).float()
+        pooled_mean = (tr_out * mexp).sum(1) / (mexp.sum(1) + 1e-8)
+
+        Q = self.query_embed.weight.unsqueeze(0).expand(B, -1, -1)
+        pooled_q, _ = self.attention_pooling(Q, tr_out, tr_out, key_padding_mask=pad_mask)
+        pooled_q = pooled_q.reshape(B, -1)
+
+        combined = torch.cat([pooled_mean, pooled_q], dim=-1)
+        final_feature = F.normalize(self.mlp(combined), p=2, dim=1)
+        class_logits = self.classifier(final_feature)
+
+        return final_feature, embedded, class_logits

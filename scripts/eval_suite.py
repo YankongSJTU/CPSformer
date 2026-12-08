@@ -13,7 +13,7 @@ flagged by Reviewer 1):
 
 Models:
   --kind legacy  : original MILCellModelmerge (checkpoints_zero, ablations)
-  --kind v2      : MILCellModelV2 revision variants (models.py)
+  --kind v2      : MILCellModelV2 revision variants (models_v2.py)
   --kind enh     : Enhanced backbone (MILCellModelV2 node_input='uni2_cached',
                   node features computed live by UNI2 on cell crops — identical
                   preprocessing to extract_uni2_cellfeats.py: /255, 224 resize,
@@ -38,7 +38,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from models import MILCellModelmerge
-from models import MILCellModelV2
+from models_v2 import MILCellModelV2
 
 DATA = {
     'task3': '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl',
@@ -49,6 +49,8 @@ DATA = {
     'task6': '/export/home/kongyan/project/newcellformer/data/task6_multiscale_v2.pkl',
     'taskCq': '/export/home/kongyan/project/newcellformer/data/taskC_queries.pkl',
     'taskCg': '/export/home/kongyan/project/newcellformer/data/taskC_gallery.pkl',
+    'taskC_cptac_q': './data_cptac/taskC_cptac_queries.pkl',
+    'taskC_cptac_g': './data_cptac/taskC_cptac_gallery.pkl',
 }
 
 FM_PATHS = {
@@ -90,16 +92,23 @@ def load_v2(ckpt_path, device):
 
 
 def load_enh(ckpt_path, device):
-    """Enhanced backbone: returns (uni2_encoder, cps_graph_model) — node features
-    are produced by UNI2 at eval time exactly as during cache building."""
+    """Enhanced backbone: returns (uni2_encoder, cps_graph_model[, centroids]) —
+    node features are produced by UNI2 at eval time exactly as during cache
+    building.  Auto-detects the typed variant (type_embedding weights present)
+    and loads the k-means centroids for on-the-fly cluster assignment."""
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    typed = any(k.startswith('type_embedding') for k in ckpt['model_state_dict'])
     m = MILCellModelV2(
         num_classes=ckpt.get('num_classes', 22),
-        distilled_path=None, node_input='uni2_cached').to(device)
+        distilled_path=None,
+        node_input='uni2_typed' if typed else 'uni2_cached').to(device)
     m.load_state_dict(ckpt['model_state_dict'], strict=True)
     m.eval()
     uni2 = load_fm('UNI2', device)
-    return (uni2, m)
+    if not typed:
+        return (uni2, m)
+    cz = np.load('uni2_celltypes/centroids_k16.npz')['c']
+    return (uni2, m, torch.from_numpy(cz.astype(np.float32)).to(device))
 
 
 def load_fm(name, device):
@@ -219,8 +228,10 @@ def fm_feat(model, img_np, device):
 
 def enh_feat(models, view, device):
     """Enhanced backbone: UNI2 encodes cell crops (identical preprocessing to
-    extract_uni2_cellfeats.py), graph stack consumes the 1536-d node features."""
-    uni2, cps = models
+    extract_uni2_cellfeats.py), graph stack consumes the 1536-d node features.
+    For the typed variant a 3rd element (centroids) assigns cluster ids."""
+    uni2, cps, *extra = models
+    cents = extra[0] if extra else None
     if view is None:
         return None
     patches, pos = view.get('patches'), view.get('pos')
@@ -237,8 +248,12 @@ def enh_feat(models, view, device):
         f = torch.cat(fs)                                     # [n_cells, 1536]
         p = torch.from_numpy(np.asarray(pos, dtype=np.float32)).to(device)
         mask = torch.ones((1, f.size(0)), dtype=torch.bool, device=device)
+        tids = None
+        if cents is not None:                                 # typed variant
+            fn = F.normalize(f, p=2, dim=1)
+            tids = torch.argmax(fn @ cents.T, dim=1).unsqueeze(0)
         with torch.no_grad():
-            feat, _, _ = cps(f.unsqueeze(0), p.unsqueeze(0), mask)
+            feat, _, _ = cps(f.unsqueeze(0), p.unsqueeze(0), mask, tids)
         feat = F.normalize(feat.float(), p=2, dim=1).cpu().numpy().flatten()
         return feat if np.all(np.isfinite(feat)) else None
     except Exception as e:
@@ -388,10 +403,12 @@ def run_task(task, model, kind, name, device, cache_dir='./feat_cache'):
             bundle = pickle.load(f)
         recs = walk_task5(bundle, model, kind, device)
         del bundle
-    elif task == 'taskC':
-        with open(DATA['taskCq'], 'rb') as f:
+    elif task in ('taskC', 'taskC_cptac'):
+        qk, gk = (('taskC_cptac_q', 'taskC_cptac_g') if task == 'taskC_cptac'
+                  else ('taskCq', 'taskCg'))
+        with open(DATA[qk], 'rb') as f:
             queries = pickle.load(f)
-        with open(DATA['taskCg'], 'rb') as f:
+        with open(DATA[gk], 'rb') as f:
             gallery = pickle.load(f)
         recs = walk_taskC(queries, gallery, model, kind, device)
         del queries, gallery
@@ -403,7 +420,7 @@ def run_task(task, model, kind, name, device, cache_dir='./feat_cache'):
 
     os.makedirs(cache_dir, exist_ok=True)
     out = os.path.join(cache_dir, f'{task}__{name}.npz')
-    if task == 'taskC':
+    if task in ('taskC', 'taskC_cptac'):
         arrays = {}
         arrays['n_g'] = np.array(len(recs['g']))
         for k, (j, f, lab) in enumerate(recs['g']):

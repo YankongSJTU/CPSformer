@@ -22,7 +22,7 @@ from tqdm import tqdm
 from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from models import MILCellModelV2
+from models_v2 import MILCellModelV2
 from utils.utils import NTXentLoss
 import torch.nn.functional as F
 
@@ -53,15 +53,17 @@ def square_view(pos, frac):
            (pos[:, 1] >= oy) & (pos[:, 1] < oy + side)
 
 
-def make_view(feats, pos):
-    """Apply a random geometric view; return (feats, pos) subsets (padded to same N)."""
+def make_view(feats, pos, tids=None):
+    """Apply a random geometric view; return (feats, pos[, tids]) subsets."""
     if np.random.rand() < 0.5:
         keep = rotated_rect_view(pos, 0.6 + 0.4 * np.random.rand())
     else:
         keep = square_view(pos, 0.3 + 0.6 * np.random.rand())
     if keep.sum() < 8:
         keep = np.ones(len(pos), dtype=bool)
-    return feats[keep], pos[keep]
+    if tids is None:
+        return feats[keep], pos[keep]
+    return feats[keep], pos[keep], tids[keep]
 
 
 def cal_loss(f1, f2, ntxent):
@@ -77,7 +79,6 @@ def cal_loss(f1, f2, ntxent):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--gpu', default='0')
-    ap.add_argument('--out', default='./checkpoints_revision/full_v2_enh')
     ap.add_argument('--epochs', type=int, default=60)
     ap.add_argument('--batch', type=int, default=48)
     ap.add_argument('--lr', type=float, default=5e-5)
@@ -86,9 +87,16 @@ def main():
     ap.add_argument('--gamma', type=float, default=0.1)
     ap.add_argument('--delta', type=float, default=0.8)
     ap.add_argument('--max_cells', type=int, default=2500)
+    ap.add_argument('--typed', action='store_true',
+                    help='add phenotype-cluster type embeddings (uni2_typed mode; '
+                         'requires uni2_celltypes/{pi}.npy from cluster_ids.py)')
+    ap.add_argument('--out', default=None)
     ap.add_argument('--seed', type=int, default=42)
     ap.add_argument('--resume', action='store_true', default=True)
     args = ap.parse_args()
+    if args.out is None:
+        args.out = './checkpoints_revision/full_v2_enh_typed' if args.typed \
+            else './checkpoints_revision/full_v2_enh'
     torch.manual_seed(args.seed); np.random.seed(args.seed); random.seed(args.seed)
     device = torch.device('cuda')
 
@@ -111,8 +119,15 @@ def main():
     print(f'[enh] {N} patches, {len(classes)} classes', flush=True)
     positions = d['x_nucpatch_pos']
 
+    tids_cache = {}
+    def load_tids(pi):
+        if pi not in tids_cache:
+            tids_cache[pi] = np.load(os.path.join('uni2_celltypes', f'{pi}.npy'))
+        return tids_cache[pi]
+
     model = MILCellModelV2(num_classes=len(classes), distilled_path=None,
-                           node_input='uni2_cached').to(device)
+                           node_input='uni2_typed' if args.typed else
+                           'uni2_cached').to(device)
     tp = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f'[enh] trainable params {tp:,}', flush=True)
 
@@ -152,32 +167,50 @@ def main():
                 f = load_feats(pi)
                 if len(f) < 8:
                     ok = False; break
+                t = load_tids(pi) if args.typed else None
                 if len(f) > args.max_cells:
                     sel = np.random.choice(len(f), args.max_cells, replace=False)
                     f = f[sel]
                     p = np.asarray(positions[pi])[sel]
+                    if t is not None:
+                        t = t[sel]
                 else:
                     p = np.asarray(positions[pi])
-                f1, p1 = make_view(f, p)
-                f2, p2 = make_view(f, p)
-                z1.append((torch.from_numpy(f1.astype(np.float32)),
-                           torch.from_numpy(p1.astype(np.float32))))
-                z2.append((torch.from_numpy(f2.astype(np.float32)),
-                           torch.from_numpy(p2.astype(np.float32))))
+                if args.typed:
+                    f1, p1, t1 = make_view(f, p, t)
+                    f2, p2, t2 = make_view(f, p, t)
+                    z1.append((torch.from_numpy(f1.astype(np.float32)),
+                               torch.from_numpy(p1.astype(np.float32)),
+                               torch.from_numpy(t1.astype(np.int64))))
+                    z2.append((torch.from_numpy(f2.astype(np.float32)),
+                               torch.from_numpy(p2.astype(np.float32)),
+                               torch.from_numpy(t2.astype(np.int64))))
+                else:
+                    f1, p1 = make_view(f, p)
+                    f2, p2 = make_view(f, p)
+                    z1.append((torch.from_numpy(f1.astype(np.float32)),
+                               torch.from_numpy(p1.astype(np.float32))))
+                    z2.append((torch.from_numpy(f2.astype(np.float32)),
+                               torch.from_numpy(p2.astype(np.float32))))
                 lab.append(lmap[labels[pi]])
             if not ok:
                 continue
 
             def pad(views):
-                Nm = max(ft.size(0) for ft, _ in views)
+                Nm = max(vw[0].size(0) for vw in views)
                 Bv = len(views)
                 Fv = torch.zeros(Bv, Nm, views[0][0].size(1))
                 Pv = torch.zeros(Bv, Nm, 2)
                 Mv = torch.zeros(Bv, Nm, dtype=torch.bool)
-                for i, (ft, ps) in enumerate(views):
-                    Fv[i, :ft.size(0)] = ft
-                    Pv[i, :ps.size(0)] = ps
-                    Mv[i, :ft.size(0)] = True
+                for i, vw in enumerate(views):
+                    Fv[i, :vw[0].size(0)] = vw[0]
+                    Pv[i, :vw[1].size(0)] = vw[1]
+                    Mv[i, :vw[0].size(0)] = True
+                if len(views[0]) == 3:
+                    Tv = torch.zeros(Bv, Nm, dtype=torch.long)
+                    for i, vw in enumerate(views):
+                        Tv[i, :vw[2].size(0)] = vw[2]
+                    return Fv.to(device), Pv.to(device), Mv.to(device), Tv.to(device)
                 return Fv.to(device), Pv.to(device), Mv.to(device)
 
             with autocast():

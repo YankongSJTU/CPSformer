@@ -172,11 +172,11 @@ def eval_taskD():
 
 
 
-def eval_taskC():
+def eval_taskC(prefix='taskC'):
     """Hard-negative retrieval: Top-k same-type accuracy + HardNeg_FPR with CIs."""
     rows = []
-    for path in sorted(glob.glob(f'{CACHE}/taskC__*.npz')):
-        name = re.search(r'taskC__(.+)\.npz$', path).group(1)
+    for path in sorted(glob.glob(f'{CACHE}/{prefix}__*.npz')):
+        name = re.search(rf'{prefix}__(.+)\.npz$', path).group(1)
         z = np.load(path, allow_pickle=False)
         n_g, n_q = int(z['n_g']), int(z['n_q'])
         G = np.stack([z[f'g{j}'] for j in range(n_g)])
@@ -191,8 +191,7 @@ def eval_taskC():
             if not len(same):
                 continue
             order = np.argsort(-sim[i])
-            rank_same = next((int(np.where(order == g)[0][0]) for g in same
-                              if g in order), 999)
+            rank_same = min(int(np.where(order == g)[0][0]) for g in same)
             med_same = float(np.median(sim[i][same]))
             hns = hn_idx[hn_off[i]:hn_off[i + 1]]
             fpr = float(np.mean([sim[i][h] > med_same for h in hns])) if len(hns) else np.nan
@@ -247,6 +246,10 @@ def paired_task3():
 def main():
     os.makedirs(OUT, exist_ok=True)
     for fn, name in [(eval_task3, 'task3_metrics.csv'),
+                     (lambda: _eval_task3_family('task3_cptac'), 'task3_cptac_metrics.csv'),
+                     (lambda: _eval_task3_family('task6'), 'task6_metrics.csv'),
+                     (eval_taskC, 'taskC_metrics.csv'),
+                     (lambda: eval_taskC('taskC_cptac'), 'taskC_cptac_metrics.csv'),
                      (eval_task5, 'task5_metrics.csv'),
                      (eval_taskB, 'taskB_metrics.csv'),
                      (eval_taskD, 'taskD_metrics.csv'),
