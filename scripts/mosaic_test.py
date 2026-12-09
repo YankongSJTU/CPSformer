@@ -21,8 +21,10 @@ Operationalization (self-labeled, no manual annotation):
 Also runs FM baselines on the same mosaics (image tiling) for comparison.
 
 Usage: CUDA_VISIBLE_DEVICES=0 ../python_wrapper.sh mosaic_test.py
+       CUDA_VISIBLE_DEVICES=1 ../python_wrapper.sh mosaic_test.py \
+           --models CONCH --append   # rerun one model, merge into the csv
 """
-import os, sys, pickle, random
+import os, sys, pickle, random, argparse
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -116,6 +118,15 @@ def fm_embed(model, imgs, device):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--models', default='all',
+                    help='comma-separated subset of the model list, or "all"')
+    ap.add_argument('--append', action='store_true',
+                    help='merge into existing results_mosaic_400.csv, replacing '
+                         'rows of the models being rerun (anchors are seeded, so '
+                         'a subset rerun stays row-paired with the rest)')
+    args = ap.parse_args()
+
     device = torch.device('cuda')
     entries = load_entries()
     print('entries:', len(entries))
@@ -144,6 +155,15 @@ def main():
         ('ResNet50', lambda: load_fm('ResNet50', device)),
         ('CONCH', lambda: load_fm('CONCH', device)),
         ('CPSformer_enh_typed', lambda: load_enh('./checkpoints_revision/full_v2_enh_typed/best_model.pth', device)),
+    ] if args.models == 'all' else [
+        (n, l) for n, l in [
+            ('CPSformer', lambda: load_v2('./checkpoints_revision/full_v2/best_model.pth', device)),
+            ('CPSformer_enh', lambda: load_enh('./checkpoints_revision/full_v2_enh/best_model.pth', device)),
+            ('UNI2', lambda: load_fm('UNI2', device)),
+            ('ResNet50', lambda: load_fm('ResNet50', device)),
+            ('CONCH', lambda: load_fm('CONCH', device)),
+            ('CPSformer_enh_typed', lambda: load_enh('./checkpoints_revision/full_v2_enh_typed/best_model.pth', device)),
+        ] if n in args.models.split(',')
     ]:
         model = loader()
         same_sims, mixed_sims = [], []
@@ -190,8 +210,15 @@ def main():
             rows.append(dict(model=mn, condition='SAME', sim=v))
         for v in m:
             rows.append(dict(model=mn, condition='MIXED', sim=v))
-    pd.DataFrame(rows).to_csv('results_mosaic_400.csv', index=False)
-    print('saved results_mosaic_400.csv')
+    out = 'results_mosaic_400.csv'
+    if args.append and os.path.exists(out):
+        old = pd.read_csv(out)
+        old = old[~old.model.isin(results.keys())]
+        df = pd.concat([old, pd.DataFrame(rows)], ignore_index=True)
+    else:
+        df = pd.DataFrame(rows)
+    df.to_csv(out, index=False)
+    print(f'saved {out} ({len(df)} rows)')
 
 
 if __name__ == '__main__':

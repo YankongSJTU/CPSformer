@@ -119,8 +119,28 @@ def load_fm(name, device):
         sd = load_file(FM_PATHS[name])
         model.load_state_dict(sd, strict=False)
     elif name == 'CONCH':
-        model = timm.create_model("vit_base_patch16_224", img_size=224, num_classes=0)
-        model.load_state_dict(torch.load(FM_PATHS[name], map_location='cpu'), strict=False)
+        # Official loader (2026-12-09 fix): the old bare-timm loader matched 0 of
+        # the checkpoint's 175 visual.* keys under strict=False — a silent random
+        # init, so every CONCH number produced before this fix is INVALID. Vision
+        # tower only; transformers is stubbed because only the text tokenizer
+        # (which we never use) imports it.
+        import types as _types
+        import sys as _sys
+        _sys.modules.setdefault('transformers', _types.SimpleNamespace(
+            PreTrainedTokenizerFast=object))
+        _sys.path.insert(0, '/export/home/kongyan/software/CONCH')
+        from conch.open_clip_custom import create_model_from_pretrained
+        conch, _ = create_model_from_pretrained(
+            'conch_ViT-B-16', checkpoint_path=FM_PATHS[name])
+
+        class _ConchVision(torch.nn.Module):
+            """Adapter: fm_feat calls model(x); 768-d unprojected tile features."""
+            def __init__(self, m):
+                super().__init__()
+                self.conch = m
+            def forward(self, x):
+                return self.conch.encode_image(x, proj_contrast=False, normalize=False)
+        model = _ConchVision(conch)
     elif name == 'GIGAPATH':
         kw = dict(model_name='vit_giant_patch14_224', img_size=224, patch_size=16,
                   depth=40, num_heads=24, init_values=1e-6, embed_dim=1536,
@@ -156,9 +176,18 @@ def load_fm(name, device):
             new_ckpt[new_k] = v
         model.load_state_dict(new_ckpt, strict=True)
     elif name == 'TITAN':
-        from safetensors.torch import load_file
-        model = timm.create_model("vit_large_patch16_224", img_size=224, num_classes=0)
-        model.load_state_dict(load_file(FM_PATHS[name]), strict=False)
+        # 2026-12-09: this baseline was never valid. (a) The old bare-timm
+        # loader matched 0 of the checkpoint's weights under strict=False
+        # (silent random init) — all previous TITAN numbers are INVALID.
+        # (b) TITAN is a slide-level aggregator: its checkpoint holds a
+        # slide encoder + text tower, and its tile features ARE the CONCH
+        # vision tower (see modeling_titan.return_conch). There is no
+        # standalone TITAN tile encoder to benchmark at tile level.
+        raise RuntimeError(
+            "TITAN tile baseline invalid (random-init loader + not a tile "
+            "model). Use the CONCH row (TITAN's tile encoder is CONCH's "
+            "vision tower) or benchmark TITAN at slide level via "
+            "software/TITAN/checkpoints/modeling_titan.py.")
     elif name == 'UNI2':
         kw = dict(model_name='vit_giant_patch14_224', img_size=224, patch_size=14,
                   depth=24, num_heads=24, init_values=1e-5, embed_dim=1536,
