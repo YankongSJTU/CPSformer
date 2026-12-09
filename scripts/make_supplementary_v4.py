@@ -11,6 +11,7 @@ the real-CONCH mean-pooling row appended.
 
 Usage: python make_supplementary_v4.py
 """
+import os, glob
 import pandas as pd
 from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font
@@ -88,6 +89,62 @@ def main():
         ws.append(list(row))
     style_sheet(ws, src.max_column)
     print(f'{"S9_fusion":22s} <- v3 carried over ({src.max_row} rows)')
+    # S16 drug: per-drug SCC, both aggregations (attention-pooled MIL is the
+    # headline protocol quoted in the text). One row per (model, agg, drug);
+    # the TITAN files are random-init products and simply not read.
+    drug = []
+    for agg in ('abmil', 'mean'):
+        for f in sorted(glob.glob(CSV + f'drug_msi/BRCA_drug_{agg}_*.csv')):
+            x = pd.read_csv(f)
+            x['model'] = (os.path.basename(f)
+                          .replace('BRCA_drug_', '').replace('.csv', ''))
+            x = x.drop(columns=[c for c in ('Model', 'aggregation', 'Aggregation')
+                                if c in x.columns])
+            drug.append(x[['model', 'drug', 'mean_scc', 'std_scc',
+                           'n_samples', 'n_folds']])
+    drug = pd.concat(drug, ignore_index=True)
+    df_to_sheet(wb, 'S16_drug', drug)
+    print(f'{"S16_drug":22s} <- drug_msi/BRCA_drug_* ({len(drug)} rows; '
+          f'mean SCC {drug.groupby("model").mean_scc.mean().round(3).to_dict()})')
+    # S17 MSI: per-method AUC. Other models from the 0716revise improved run,
+    # CONCH from the post-fix rerun (its row replaced the old random-init one).
+    msi = pd.read_csv(CSV + 'drug_msi/msi_improved_results.csv')
+    msi = msi[~msi.model.isin(INVALID)]
+    msi_new = pd.read_csv(CSV + 'drug_msi/msi_final_results.csv')
+    msi_new = msi_new[~msi_new.model.isin(INVALID)].rename(
+        columns={'method': 'setting', 'auc': 'auc_mean', 'f1': 'f1_mean',
+                 'accuracy': 'acc_mean'})
+    msi_new['acc_std'] = msi_new['f1_std'] = float('nan')
+    msi_new['n_seeds'], msi_new['n_folds'] = 3, 5
+    keep = ['model', 'setting', 'n_total', 'n_msih', 'auc_mean', 'auc_std',
+            'acc_mean', 'acc_std', 'f1_mean', 'f1_std', 'n_seeds', 'n_folds']
+    msi = pd.concat([msi[[c for c in keep if c in msi.columns]],
+                     msi_new[[c for c in keep if c in msi_new.columns]]],
+                    ignore_index=True)
+    df_to_sheet(wb, 'S17_msi', msi)
+    print(f'{"S17_msi":22s} <- drug_msi/msi_* ({len(msi)} rows; best AUC '
+          f'{msi.groupby("model").auc_mean.max().round(3).to_dict()})')
+    # S17b: the ranked summary quoted in the text. Rebuilt from S17 (best
+    # method per model) plus the FM-CPSformer Enhanced run; the historical
+    # msi_all_results_complete.csv is NOT used because its CONCH row (0.689)
+    # came from the random-init checkpoint.
+    best = (msi.groupby('model')
+               .apply(lambda g: g.loc[g.auc_mean.idxmax()], include_groups=False)
+               .reset_index())
+    enh = pd.DataFrame([dict(model='CPSformer (Enhanced; UNI2 cell features)',
+                             setting='deep_nn', n_total=450, n_msih=float('nan'),
+                             auc_mean=0.8822327102456426, auc_std=0.0386258251788883,
+                             acc_mean=float('nan'), acc_std=float('nan'),
+                             f1_mean=float('nan'), f1_std=float('nan'),
+                             n_seeds=float('nan'), n_folds=5)])
+    rank = pd.concat([best, enh], ignore_index=True)
+    rank = rank.sort_values('auc_mean', ascending=False).reset_index(drop=True)
+    rank.insert(0, 'rank', rank.index + 1)
+    rank = rank[['rank', 'model', 'setting', 'n_total', 'auc_mean', 'auc_std']]
+    rank = rank.rename(columns={'setting': 'best_method', 'auc_mean': 'auc',
+                                'auc_std': 'auc_std', 'n_total': 'n_patients'})
+    df_to_sheet(wb, 'S17b_msi_ranked', rank)
+    print(f'{"S17b_msi_ranked":22s} <- rebuilt ({len(rank)} rows)')
     wb.save(OUT)
     print('saved', OUT)
 
