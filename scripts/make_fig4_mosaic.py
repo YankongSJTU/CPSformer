@@ -10,8 +10,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, FancyArrowPatch
 
-C = {'CPSformer': '#2a78d6', 'CPSformer_enh': '#b5179e', 'UNI2': '#eb6834',
-     'ResNet50': '#6250d6', 'CONCH': '#c98500', 'GIGAPATH': '#1baf7a',
+C = {'CPSformer': '#2a78d6', 'CPSformer_enh': '#b5179e', 'CPSformer_enh_typed': '#e08fc6',
+     'UNI2': '#eb6834', 'ResNet50': '#6250d6', 'CONCH': '#c98500', 'GIGAPATH': '#1baf7a',
      'TITAN': '#e87ba4'}
 plt.rcParams.update({'font.size': 8.5, 'axes.linewidth': 0.6, 'axes.grid': True,
                      'grid.alpha': 0.25, 'grid.linewidth': 0.4, 'legend.frameon': False,
@@ -59,8 +59,9 @@ def main():
     p = df.pivot_table(index=['model', 'i'], columns='condition', values='sim').dropna()
     p['d'] = p['SAME'] - p['MIXED']
 
-    models = ['CPSformer', 'CPSformer_enh', 'UNI2', 'ResNet50', 'CONCH']
-    labels = {'CPSformer': 'CPSformer', 'CPSformer_enh': 'CPSformer-E'}
+    models = ['CPSformer', 'CPSformer_enh', 'CPSformer_enh_typed', 'UNI2', 'ResNet50', 'CONCH']
+    labels = {'CPSformer': 'CPSformer', 'CPSformer_enh': 'CPSformer-E',
+              'CPSformer_enh_typed': 'CPSformer-E-typed'}
     fig, axes = plt.subplots(1, 3, figsize=(9.2, 2.7),
                              gridspec_kw={'width_ratios': [1.25, 1, 1]})
     schematic(axes[0])

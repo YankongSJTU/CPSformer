@@ -27,7 +27,10 @@ from survival_threeway import parse_gdac_clinical, parse_stage
 PKL = '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl'
 CACHE = 'feat_cache'
 MODELS = ['CPSformer_enh', 'CPSformer_full_v2', 'UNI2', 'GIGAPATH',
-          'ResNet50', 'CONCH', 'TITAN']
+          'ResNet50', 'CONCH']
+# TITAN removed 2026-12-09: its tile-level caches were random-init products
+# (loader matched 0 weights) and TITAN is a slide-level aggregator, not a
+# tile encoder — see eval_suite.load_fm.
 RNG = np.random.default_rng(42)
 
 
