@@ -33,7 +33,11 @@ warnings.filterwarnings('ignore')
 
 PROJECT_DIR = '/export/home/kongyan/project/newcellformer'
 SURVIVAL_DIR_DSS = f'{PROJECT_DIR}/survival_dss'
-SURVIVAL_DIR_OS = f'{PROJECT_DIR}/survival'
+# Both endpoints live in survival_dss/ ({cohort}.dss.survival.csv and
+# {cohort}.os.survival.csv). The old default (survival/) is empty — the
+# script then silently skips every cohort in ~5 s and saves the input
+# unchanged, which looks like a completed run.
+SURVIVAL_DIR_OS = f'{PROJECT_DIR}/survival_dss'
 CLINICAL_DIR = '/data1/TumorGroup/DATA/public_database/TCGA/clinical'
 PCA_DIM = 10
 
