@@ -19,6 +19,10 @@ Models:
                   preprocessing to extract_uni2_cellfeats.py: /255, 224 resize,
                   ImageNet norm, fp16 autocast)
   --kind fm      : foundation-model baselines (UNI2/GigaPATH/CONCH/TITAN/CHIEF/ResNet50)
+  --kind cellmean_distilled : parameter-free control, mean of the frozen distilled
+                  ResNet-18 cell features (the node input of the distilled model)
+  --kind cellmean_uni2      : parameter-free control, mean of UNI2's cell-crop
+                  features (the node input of the Enhanced backbone)
 
 Tasks (features cached under ./feat_cache):
   task3 : cross-scale self-similarity retrieval   (robustness_task3_v3.pkl)
@@ -38,7 +42,10 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from models import MILCellModelmerge
-from models_v2 import MILCellModelV2
+try:
+    from models import MILCellModelV2                # repository layout (scripts/models.py)
+except ImportError:
+    from models_v2 import MILCellModelV2            # cluster layout (revision/models_v2.py)
 
 DATA = {
     'task3': '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl',
@@ -290,7 +297,46 @@ def enh_feat(models, view, device):
         return None
 
 
+DISTILLED_CELL = '/export/home/kongyan/project/cellformer2/checkpoints_cell/model.pth'
+
+
+def load_cellmean(host, device):
+    """Frozen cell encoder of a cell-mean control: 'distilled' or 'uni2'."""
+    if host == 'distilled':
+        import torchvision
+        enc = torchvision.models.resnet18(weights=None)
+        enc.fc = torch.nn.Identity()
+        enc.load_state_dict(torch.load(DISTILLED_CELL, map_location='cpu'))
+        return enc.to(device).eval()
+    return load_fm('UNI2', device)
+
+
+def cellmean_feat(enc, view, device, host):
+    """L2-normalised mean of the cell features; no coordinates, nothing trained."""
+    if view is None:
+        return None
+    patches = view.get('patches')
+    if patches is None or len(patches) == 0:
+        return None
+    try:
+        t = torch.from_numpy(patches).float().permute(0, 3, 1, 2).to(device) / 255.0
+        if host == 'uni2':                              # as extract_uni2_cellfeats.py
+            t = F.interpolate(t, (224, 224), mode='bilinear', align_corners=False)
+        t = (t - IMEAN.to(device)) / ISTD.to(device)
+        fs = []
+        with torch.no_grad(), torch.autocast('cuda', dtype=torch.float16, enabled=(host == 'uni2')):
+            for s in range(0, t.size(0), 256):
+                fs.append(enc(t[s:s + 256]).float())
+        out = F.normalize(torch.cat(fs).mean(0), p=2, dim=0).cpu().numpy().flatten()
+        return out if np.all(np.isfinite(out)) else None
+    except Exception as e:
+        print(f'[WARN] cellmean_feat: {e}')
+        return None
+
+
 def get_feat(model, kind, view, device):
+    if kind.startswith('cellmean_'):
+        return cellmean_feat(model, view, device, kind.split('_', 1)[1])
     if kind == 'fm':
         return fm_feat(model, view.get('img') if view else None, device)
     if kind == 'enh':
@@ -476,11 +522,13 @@ def run_task(task, model, kind, name, device, cache_dir='./feat_cache'):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--kind', required=True, choices=['legacy', 'v2', 'enh', 'fm'])
+    ap.add_argument('--kind', required=True,
+                    choices=['legacy', 'v2', 'enh', 'fm', 'cellmean_distilled', 'cellmean_uni2'])
     ap.add_argument('--ckpt', default=None)
     ap.add_argument('--name', required=True)
     ap.add_argument('--gpu', default='3')
     ap.add_argument('--tasks', default='task3,task5,taskB,taskD')
+    ap.add_argument('--cache_dir', default='./feat_cache')
     args = ap.parse_args()
     # GPU selection must come from the shell env (see train_variant.py note)
     print(f'CVD={os.environ.get("CUDA_VISIBLE_DEVICES", "unset(=gpu0)")}', flush=True)
@@ -492,11 +540,13 @@ def main():
         model = load_v2(args.ckpt, device)
     elif args.kind == 'enh':
         model = load_enh(args.ckpt, device)
+    elif args.kind.startswith('cellmean_'):
+        model = load_cellmean(args.kind.split('_', 1)[1], device)
     else:
         model = load_fm(args.name, device)
 
     for task in args.tasks.split(','):
-        run_task(task, model, args.kind, args.name, device)
+        run_task(task, model, args.kind, args.name, device, args.cache_dir)
 
     del model
     torch.cuda.empty_cache()

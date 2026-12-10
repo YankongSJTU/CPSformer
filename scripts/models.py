@@ -542,6 +542,15 @@ class MILCellModelV2(nn.Module):
       'k2'    — global-scale graph only, GAT stack
       'gcn'   — two-scale graph, 2-layer GCN instead of GAT
       'sage'  — two-scale graph, 2-layer SAGE instead of GAT
+      'none'  — no graph layers (transformer over the positioned cell set, or the
+                appearance-only mean pool when set_encoder='mean')
+    set_encoder:
+      'transformer' — transformer + dual pooling (default)
+      'mean'        — mask-aware mean of the projected cell features -> MLP
+                      (appearance-only control: no graph, no transformer)
+    use_pos:
+      True  — coordinate look-up tables are added to the node features (default)
+      False — no coordinate information at the nodes (appearance-only control)
     use_edge_weights:
       True  — GAT receives the Eq. (1) weights as 1-d edge features (edge_dim=1);
               GCN/SAGE consume them natively as edge_weight
@@ -580,6 +589,8 @@ class MILCellModelV2(nn.Module):
         global_rank_end=40,
         pos_scale=2.0,
         n_types=16,
+        set_encoder="transformer",
+        use_pos=True,
     ):
         super().__init__()
         self.graph_mode = graph_mode
@@ -591,6 +602,8 @@ class MILCellModelV2(nn.Module):
         self.global_rank_start = global_rank_start
         self.global_rank_end = global_rank_end
         self.pos_scale = pos_scale
+        self.set_encoder = set_encoder
+        self.use_pos = use_pos
         self.d_model = d_model
         self.n_types = n_types  # only used by uni2_typed
 
@@ -621,8 +634,8 @@ class MILCellModelV2(nn.Module):
         # 2. Feature projection + position embedding
         in_dim = uni2_dim if node_input in ("uni2_cached", "uni2_typed") else embedding_size
         self.embedding = nn.Linear(in_dim, d_model)
-        self.position_embedding = PositionEmbedding2D_SingleSample(
-            max_x=1001, max_y=1001, d_model=d_model)
+        self.position_embedding = (PositionEmbedding2D_SingleSample(
+            max_x=1001, max_y=1001, d_model=d_model) if use_pos else None)
 
         # 3. Graph encoder
         if graph_mode in ("multi", "k1", "k2"):
@@ -640,31 +653,43 @@ class MILCellModelV2(nn.Module):
             # the GraphSAGE baseline therefore runs on graph topology only.
             self.gat_layers = nn.ModuleList([
                 SAGEConv(d_model, d_model) for _ in range(num_gat_layers)])
+        elif graph_mode == "none":
+            self.gat_layers = nn.ModuleList([])
         else:
             raise ValueError(f"unknown graph_mode {graph_mode}")
         self.layer_norm = nn.LayerNorm(d_model)
 
-        # 4. Transformer
-        enc_layer = nn.TransformerEncoderLayer(
-            d_model=d_model, nhead=num_heads,
-            dim_feedforward=hidden_dim, batch_first=True)
-        self.shared_transformer = nn.TransformerEncoder(enc_layer, num_layers=num_layers)
-
-        # 5. Dual pooling
         self.num_queries = 4
-        self.query_embed = nn.Embedding(self.num_queries, d_model)
-        self.attention_pooling = SparseMultiheadAttention(
-            embed_dim=d_model, num_heads=num_heads,
-            batch_first=True, sparsity_factor=0.3)
+        if set_encoder == "mean":
+            # appearance-only control: single pooled vector in, same head family
+            self.mlp_mean = nn.Sequential(
+                nn.Linear(d_model, 1024),
+                nn.ReLU(), nn.LayerNorm(1024), nn.Dropout(0.3),
+                nn.Linear(1024, output_dim),
+                nn.ReLU(), nn.LayerNorm(output_dim),
+                nn.Linear(output_dim, output_dim),
+            )
+        else:
+            # 4. Transformer
+            enc_layer = nn.TransformerEncoderLayer(
+                d_model=d_model, nhead=num_heads,
+                dim_feedforward=hidden_dim, batch_first=True)
+            self.shared_transformer = nn.TransformerEncoder(enc_layer, num_layers=num_layers)
 
-        # 6. MLP + classifier
-        self.mlp = nn.Sequential(
-            nn.Linear(d_model * (1 + self.num_queries), 1024),
-            nn.ReLU(), nn.LayerNorm(1024), nn.Dropout(0.3),
-            nn.Linear(1024, output_dim),
-            nn.ReLU(), nn.LayerNorm(output_dim),
-            nn.Linear(output_dim, output_dim),
-        )
+            # 5. Dual pooling
+            self.query_embed = nn.Embedding(self.num_queries, d_model)
+            self.attention_pooling = SparseMultiheadAttention(
+                embed_dim=d_model, num_heads=num_heads,
+                batch_first=True, sparsity_factor=0.3)
+
+            # 6. MLP
+            self.mlp = nn.Sequential(
+                nn.Linear(d_model * (1 + self.num_queries), 1024),
+                nn.ReLU(), nn.LayerNorm(1024), nn.Dropout(0.3),
+                nn.Linear(1024, output_dim),
+                nn.ReLU(), nn.LayerNorm(output_dim),
+                nn.Linear(output_dim, output_dim),
+            )
         self.classifier = nn.Sequential(
             nn.Linear(output_dim, 512), nn.ReLU(),
             nn.Linear(512, 256), nn.ReLU(),
@@ -711,6 +736,12 @@ class MILCellModelV2(nn.Module):
 
         embedded = self._node_features(x, masks)                # [B, N, d]
 
+        if self.set_encoder == "mean":                # appearance-only control
+            mexp = masks.unsqueeze(-1).float()
+            pooled = (embedded * mexp).sum(1) / (mexp.sum(1) + 1e-8)
+            final_feature = F.normalize(self.mlp_mean(pooled), p=2, dim=1)
+            return final_feature, embedded, self.classifier(final_feature)
+
         gat_out, pad_mask = [], []
         for i in range(B):
             vm = masks[i].bool()
@@ -722,33 +753,35 @@ class MILCellModelV2(nn.Module):
                 pad_mask.append(torch.ones(N_max, dtype=torch.bool, device=device))
                 continue
 
-            pos_emb = self.position_embedding(ppos)
-            x_graph = feat + pos_emb * self.pos_scale
+            if self.use_pos:
+                x_graph = feat + self.position_embedding(ppos) * self.pos_scale
+            else:
+                x_graph = feat
             if tids is not None:
                 x_graph = x_graph + self.type_embedding(tids[i][vm])
 
-            ei, ew = generate_two_scale_edges(
-                ppos,
-                k_local=self.k_local,
-                global_rank_start=self.global_rank_start,
-                global_rank_end=self.global_rank_end,
-                mode=("multi" if self.graph_mode in ("multi", "gcn", "sage")
-                      else self.graph_mode),
-            )
-
-            for gconv in self.gat_layers:
-                res = x_graph
-                if isinstance(gconv, GATConv):
-                    if self.use_edge_weights:
-                        x_graph = gconv(x_graph, ei, ew.unsqueeze(-1))
-                    else:
-                        x_graph = gconv(x_graph, ei)
-                else:  # GCNConv accepts edge_weight natively; SAGEConv does not
-                    if self.use_edge_weights and isinstance(gconv, GCNConv):
-                        x_graph = gconv(x_graph, ei, ew)
-                    else:
-                        x_graph = gconv(x_graph, ei)
-                x_graph = self.layer_norm(x_graph + res)
+            if self.graph_mode != "none":             # 'none': transformer-only control
+                ei, ew = generate_two_scale_edges(
+                    ppos,
+                    k_local=self.k_local,
+                    global_rank_start=self.global_rank_start,
+                    global_rank_end=self.global_rank_end,
+                    mode=("multi" if self.graph_mode in ("multi", "gcn", "sage")
+                          else self.graph_mode),
+                )
+                for gconv in self.gat_layers:
+                    res = x_graph
+                    if isinstance(gconv, GATConv):
+                        if self.use_edge_weights:
+                            x_graph = gconv(x_graph, ei, ew.unsqueeze(-1))
+                        else:
+                            x_graph = gconv(x_graph, ei)
+                    else:  # GCNConv accepts edge_weight natively; SAGEConv does not
+                        if self.use_edge_weights and isinstance(gconv, GCNConv):
+                            x_graph = gconv(x_graph, ei, ew)
+                        else:
+                            x_graph = gconv(x_graph, ei)
+                    x_graph = self.layer_norm(x_graph + res)
 
             full = torch.zeros(N_max, self.d_model, device=device)
             full[vm] = x_graph

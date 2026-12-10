@@ -14,6 +14,16 @@ Variant presets (see models_v2.MILCellModelV2 for semantics):
     random_init   : random-init ResNet-18 encoder instead of distilled (R1.5 control)
     gcn           : GCN graph-encoder baseline (R2.5)
     sage          : GraphSAGE graph-encoder baseline (R2.5)
+    no_sac        : full_v2 architecture, scale-agnostic contrastive term removed
+    no_cls        : full_v2 architecture, auxiliary tumour-type loss removed
+    app_only      : appearance-only mean pool of the cell features (no coordinates,
+                    no graph, no transformer), same objective
+    no_gat        : transformer over the positioned cell set, no graph layers
+
+--bn_eval keeps the frozen cell encoder in evaluation mode during training (its
+BatchNorm then uses the stored running statistics instead of the statistics of
+each padded chunk).  Default off = the recipe every checkpoint before 2026-12-10
+was trained with.
 """
 
 import os
@@ -34,7 +44,10 @@ from sklearn.model_selection import train_test_split
 
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # cellformer2/
-from models import MILCellModelV2
+try:
+    from models import MILCellModelV2                # repository layout (scripts/models.py)
+except ImportError:
+    from models_v2 import MILCellModelV2            # cluster layout (revision/models_v2.py)
 from models import random_subgraph_crop
 from utils.DataSets import DatasetLoaderV2
 from utils.utils import NTXentLoss, cal_loss5, custom_collate_fn, mask_cell_features
@@ -48,6 +61,18 @@ VARIANTS = {
     "random_init":  dict(graph_mode="multi", use_edge_weights=True,  node_input="visual",    encoder_init="random"),
     "gcn":          dict(graph_mode="gcn",   use_edge_weights=True,  node_input="visual",    encoder_init="distilled"),
     "sage":         dict(graph_mode="sage",  use_edge_weights=True,  node_input="visual",    encoder_init="distilled"),
+    # attribution controls added 2026-12-10
+    "no_sac":       dict(graph_mode="multi", use_edge_weights=True,  node_input="visual",    encoder_init="distilled"),
+    "no_cls":       dict(graph_mode="multi", use_edge_weights=True,  node_input="visual",    encoder_init="distilled"),
+    "app_only":     dict(graph_mode="none",  set_encoder="mean", use_pos=False,
+                         node_input="visual", encoder_init="distilled"),
+    "no_gat":       dict(graph_mode="none",  set_encoder="transformer", use_pos=True,
+                         node_input="visual", encoder_init="distilled"),
+}
+# loss-weight overrides of the variants (all other settings identical to full_v2)
+LOSS_OVERRIDES = {
+    "no_sac": {"w_con": 0.0},     # (1-alpha-gamma)*L_con dropped
+    "no_cls": {"delta": 0.0},     # auxiliary tumour-type cross-entropy dropped
 }
 
 
@@ -75,6 +100,10 @@ def parse_args():
     p.add_argument('--grad_ckpt', action='store_true',
                    help='enable transformer gradient checkpointing (low-VRAM GPUs)')
     p.add_argument('--resume', action='store_true', default=True)
+    p.add_argument('--w_con', type=float, default=None,
+                   help='weight of the scale-agnostic contrastive term (default 1-alpha-gamma)')
+    p.add_argument('--bn_eval', action='store_true',
+                   help='keep the frozen cell encoder in eval mode during training')
     return p.parse_args()
 
 
@@ -110,6 +139,8 @@ def build_loaders(opt):
 def run_epoch(loader, model, optimizer, scaler, ntxent_loss, cls_criterion, opt,
               epoch, is_train=True):
     model.train(is_train)
+    if opt.bn_eval and getattr(model, 'cell_encoder', None) is not None:
+        model.cell_encoder.eval()          # frozen prior: fixed BatchNorm statistics
     torch.set_grad_enabled(is_train)
     tot_loss = tot_con = tot_cls = 0.0
     count = 0
@@ -134,7 +165,8 @@ def run_epoch(loader, model, optimizer, scaler, ntxent_loss, cls_criterion, opt,
                 continue
             l_con, _, _, _, l_div, l_ins = cal_loss5(feat1, feat2, ntxent_loss)
             l_cls = cls_criterion(logits1, labels)
-            loss = ((1 - opt.alpha - opt.gamma) * l_con
+            w_con = (1 - opt.alpha - opt.gamma) if opt.w_con is None else opt.w_con
+            loss = (w_con * l_con
                     + opt.gamma * l_div
                     + opt.alpha * l_ins
                     + opt.delta * l_cls)
@@ -158,6 +190,8 @@ def run_epoch(loader, model, optimizer, scaler, ntxent_loss, cls_criterion, opt,
 
 def main():
     opt = parse_args()
+    for k, v in LOSS_OVERRIDES.get(opt.variant, {}).items():
+        setattr(opt, k, v)
     # NOTE: GPU selection MUST come from the shell environment
     # (CUDA_VISIBLE_DEVICES=N set before python starts); setting it here is too
     # late because the import chain has already initialised CUDA.
@@ -180,16 +214,6 @@ def main():
         **VARIANTS[opt.variant],
     ).cuda()
 
-    start_epoch = 0
-    last_path = os.path.join(out_dir, 'last_model.pth')
-    if opt.resume and os.path.exists(last_path):
-        ck = torch.load(last_path, map_location='cuda', weights_only=False)
-        model.load_state_dict(ck['model_state_dict'])
-        start_epoch = ck['epoch'] + 1
-        print(f'resumed from {last_path} (epoch {ck["epoch"]})', flush=True)
-        for _ in range(start_epoch):
-            scheduler.step()
-
     total_p = sum(p.numel() for p in model.parameters())
     train_p = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"params total={total_p:,} trainable={train_p:,}", flush=True)
@@ -202,12 +226,27 @@ def main():
     ntxent = NTXentLoss(batch_size=opt.batch_size, temperature=opt.temp, device='cuda')
     cls_crit = nn.CrossEntropyLoss()
 
+    # resume (after the scheduler exists: the cosine schedule is advanced to the epoch reached)
+    start_epoch = 0
+    last_path = os.path.join(out_dir, 'last_model.pth')
+    best_val = float('inf')
+    if opt.resume and os.path.exists(last_path):
+        ck = torch.load(last_path, map_location='cuda', weights_only=False)
+        model.load_state_dict(ck['model_state_dict'])
+        start_epoch = ck['epoch'] + 1
+        if 'optimizer' in ck:
+            optimizer.load_state_dict(ck['optimizer'])
+            scaler.load_state_dict(ck['scaler'])
+            best_val = ck['best_val']
+        print(f'resumed from {last_path} (epoch {ck["epoch"]}, best val {best_val:.4f})', flush=True)
+        for _ in range(start_epoch):
+            scheduler.step()
+
     log_path = os.path.join(out_dir, 'epoch_log.csv')
     if not os.path.exists(log_path):
         with open(log_path, 'w') as f:
             f.write('epoch,lr,train_loss,train_con,train_cls,val_loss,val_con,val_cls,minutes\n')
 
-    best_val = float('inf')
     for epoch in range(start_epoch, opt.epoch_count):
         t0 = datetime.now()
         tr = run_epoch(tr_loader, model, optimizer, scaler, ntxent, cls_crit, opt, epoch, True)
@@ -229,7 +268,8 @@ def main():
             best_val = va[0]
             torch.save(ckpt, os.path.join(out_dir, 'best_model.pth'))
         if (epoch + 1) % opt.save_every == 0 or epoch == opt.epoch_count - 1:
-            torch.save(ckpt, os.path.join(out_dir, 'last_model.pth'))
+            torch.save({**ckpt, 'optimizer': optimizer.state_dict(), 'scaler': scaler.state_dict(),
+                        'best_val': best_val}, os.path.join(out_dir, 'last_model.pth'))
 
     print("done.", flush=True)
 
