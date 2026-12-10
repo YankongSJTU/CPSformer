@@ -313,80 +313,55 @@ L_total = w_con × L_contrastive + w_div × L_diversity + w_ins × L_instance + 
 
 ## Inference / Feature Extraction
 
-Extract 1024-dimensional CPS features from your ROI images:
+Two extraction paths, both loading the evaluated checkpoint with
+`MILCellModelV2` (`--ckpt checkpoints_revision/full_v2/best_model.pth`):
+
+**Stress-test feature caches** (cross-resolution, perturbation, permutation,
+hard-negative and TNM batteries): `bash scripts/3_extract_features.sh` runs
+`eval_suite.py` for every encoder and writes `feat_cache/<task>__<model>.npz`.
+
+**Clinical region features** (patient-level benchmarks):
+`scripts/extract_cps_clinical.py` takes the region list of a reference library
+(`--ref_dir`), rebuilds the nucleus graph of every region with the
+training-consistent pipeline (DeepLabv3 mask → distance transform →
+`peak_local_max` → 56-px crops) and writes `{cohort}.cps_feature.csv`
+(columns `0..1023`, `samplename`, `imgname`) plus a cell-count sidecar:
 
 ```bash
-bash scripts/3_extract_features.sh \
-    --input_dir ./my_data \
-    --model_path ./checkpoints/best_model.pth \
-    --gpu 0
+CUDA_VISIBLE_DEVICES=0 python scripts/extract_cps_clinical.py \
+    --ckpt checkpoints_revision/full_v2/best_model.pth \
+    --out_dir features_cpsformer_v2 --ref_dir features_UNI2 --workers 16
 ```
 
-This script will:
-1. Check each cohort for pre-computed segmentation masks
-2. **Automatically run nucleus segmentation** if masks are missing
-3. Extract cell patches and run CPSformer to produce 1024-dim features
-4. Save CSV files: `{cohort}.cps_feature.csv`
+Regions and masks are produced by `scripts/1_prepare_data.sh`
+(`data<COHORT>/image`, `data<COHORT>/segment`). The paper's
+"CPSformer (distilled)" is the re-trained `full_v2` checkpoint in
+`checkpoints_revision_best.zip`.
 
 ## Downstream Tasks
 
-CPSformer features support multiple downstream clinical tasks:
+The canonical clinical benchmarks of the paper (patient-level cross-validation,
+no test-set model selection, 95% bootstrap CIs):
 
-### Survival Prognosis Prediction
+| Task | Script | Protocol |
+|---|---|---|
+| Survival (DSS, OS) | `scripts/survival_threeway.py --endpoint dss\|os [--models M]` | random survival forest on PCA-10 features; clinical / image / fused |
+| Driver mutation | `scripts/mutation_canonical.py --model M [--cpu]` | SVM on patient-mean region features, 5×5-fold CV |
+| Fusion test | `scripts/fusion_test.py` | UNI2 ⊕ CPSformer concatenation, same SVM protocol |
+| Tumour type (22-way) | `scripts/classify_crossmodel.py --model M` | RBF-SVM probe, 5-fold balanced accuracy |
+| Drug response (BRCA) | `scripts/drug_clean_benchmark.py` | patient-mean features, per-compound RBF-SVR, fold-wise standardisation |
+| MSI-H (COAD/READ) | `scripts/msi_clean_benchmark.py --part A\|B1\|B2\|summary` | frozen features + 4 heads; frozen CPSformer-E; supervised graph arms (leakage audit) |
 
-```bash
-python DownstreamTask/downstream_survival.py \
-    --features_dir ./features \
-    --survival_dir ./data/clinical/survival \
-    --output_dir ./results_survival
-```
-
-**Input:** `features/{cohort}.cps_feature.csv`, `clinical/survival/{cohort}.survival.csv` (samplename, time, status)
-**Output:** C-index per cohort via Cox proportional hazards deep neural network
-
-### Gene Mutation Status Prediction
-
-```bash
-python DownstreamTask/downstream_mutation_improved.py \
-    --features_dir ./features \
-    --mutation_dir ./data/clinical/mutation \
-    --output_dir ./results_mutation
-```
-
-**Input:** `clinical/mutation/{cohort}.all` (gene × patient binary matrix)
-**Output:** AUC per gene via multiple strategies (XGBoost, MLP, Top-K pooling)
-
-### Drug Sensitivity Prediction
-
-```bash
-python DownstreamTask/downstream_drug_improved.py \
-    --features_dir ./features \
-    --drug_csv ./data/clinical/drug.csv \
-    --output_dir ./results_drug
-```
-
-**Input:** `clinical/drug.csv` (patient, drug1_IC50, drug2_IC50, ...)
-**Output:** Spearman correlation per drug via SVR/XGBoost/MLP
-
-### TNM Staging Prediction
-
-```bash
-python DownstreamTask/downstream_tnm.py \
-    --features_dir ./features \
-    --clinical_dir ./data/clinical/clinical \
-    --output_dir ./results_tnm
-```
-
-**Input:** `clinical/{cohort}_tnm.csv` with `t_stage`, `n_stage`, `m_stage` columns
-**Output:** Accuracy and AUC per staging task
+Feature libraries are read from the `MODEL_DIRS` / `FEATURE_DIRS` dictionaries at
+the top of each script (`features_<encoder>/{cohort}.fm_feature.csv` for the
+foundation encoders, `features_cpsformer_v2/{cohort}.cps_feature.csv` for
+CPSformer). `scripts/merge_cps_v2_results.py` folds a re-run of the CPSformer rows
+into the canonical result CSVs. Legacy task scripts remain in `DownstreamTask/`.
 
 ### One-Click: Run All Tasks
 
 ```bash
-bash scripts/4_run_downstream.sh \
-    --features_dir ./features \
-    --clinical_dir ./data/clinical \
-    --task all
+bash scripts/4_run_downstream.sh
 ```
 
 ## Advanced: WSI-Level Analysis
@@ -449,8 +424,11 @@ CPSformer/
 │   ├── mosaic_test.py / mosaic_stats400.py        # population-motif protocol
 │   ├── survival_threeway.py / mutation_canonical.py / fusion_test.py /
 │   │   classify_crossmodel.py                     # canonical downstream
+│   ├── drug_clean_benchmark.py / msi_clean_benchmark.py   # leak-free drug / MSI-H benchmarks
+│   ├── extract_cps_clinical.py / models_fm_cpsformer_msi.py  # clinical features (full_v2) / legacy MSI model
 │   ├── extract_uni2_cellfeats.py / cluster_ids.py # UNI2 cell-feature / phenotype caches
-│   ├── make_figures.py / make_fig4_mosaic.py / make_supplementary_v3.py / md2docx.py
+│   ├── make_figures.py / make_fig4_mosaic.py / make_fig5_clinical.py /
+│   │   make_supplementary_v5.py / write_clinical_text.py / md2docx.py
 │   └── utils/                  # datasets / loaders / losses
 ├── nucseg_modules/
 │   ├── nucseg_pipeline.py     # Segmentation orchestrator
@@ -506,6 +484,15 @@ Patterns submission, in place at the top level. Headline changes:
   annotation-free test of population-motif similarity (400 anchors).
 - **Canonical, leak-free downstream benchmarks** (`scripts/survival_threeway.py`,
   `scripts/mutation_canonical.py`, `scripts/fusion_test.py`, `scripts/classify_crossmodel.py`).
+- **Clinical features of the evaluated checkpoint** (`scripts/extract_cps_clinical.py`):
+  replaces the legacy extractor, which loaded a different model class and a
+  checkpoint that was not the one evaluated in the stress tests and the mosaic.
+- **Leak-free MSI-H and drug-response benchmarks** (`scripts/msi_clean_benchmark.py`,
+  `scripts/drug_clean_benchmark.py`): deterministic patient-level cross-validation
+  and no test-set model selection. `msi_clean_benchmark.py --part B2` re-trains the
+  earlier MSI protocol's architecture (`scripts/models_fm_cpsformer_msi.py`) under
+  nested CV and reproduces its leakage (hash-randomised folds + best-epoch-on-test)
+  fold by fold.
 
 One-click workflow:
 
@@ -513,8 +500,8 @@ One-click workflow:
 bash scripts/1_prepare_data.sh      # WSI -> regions -> DeepLabv3(HENUC1000)+watershed -> cells pkl
 bash scripts/2_train.sh             # pre-train CPSformer + all controlled variants
 bash scripts/2b_train_enhanced.sh   # Enhanced backbone: UNI2 cell-feature cache + training
-bash scripts/3_extract_features.sh  # downstream features + stress-test feature caches
-bash scripts/4_run_downstream.sh    # survival (3-way) / mutation / classification / MSI / fusion
+bash scripts/3_extract_features.sh  # stress-test feature caches (+ extract_cps_clinical.py for the clinical libraries)
+bash scripts/4_run_downstream.sh    # survival (3-way) / mutation / classification / fusion / MSI-H / drug response
 bash scripts/5_stress_tests.sh      # stress suite + mosaic protocol + metrics with CIs
 ```
 

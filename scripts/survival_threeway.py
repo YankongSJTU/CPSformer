@@ -229,9 +229,13 @@ def main():
     ap.add_argument('--endpoint', choices=['dss', 'os'], default='dss')
     ap.add_argument('--out', default=None)
     ap.add_argument('--surv_dir', default=None)
+    ap.add_argument('--models', default=None,
+                    help='comma-separated subset of models (default: all in MODEL_DIRS)')
     ap.add_argument('--cohorts', default=None,
                     help='comma-separated subset, e.g. PRAD,THCA (default: all)')
     opt = ap.parse_args()
+    model_items = ([(m, MODEL_DIRS[m]) for m in opt.models.split(',')]
+                    if opt.models else list(MODEL_DIRS.items()))
 
     cohorts = opt.cohorts.split(',') if opt.cohorts else ALL_COHORTS
     surv_dir = opt.surv_dir or (SURVIVAL_DIR_DSS if opt.endpoint == 'dss' else SURVIVAL_DIR_OS)
@@ -262,7 +266,7 @@ def main():
         # clinical-only evaluated once per cohort (identical across models)
         clin_rows_done = ('clinical_only', 'clin', cohort) in done_keys
 
-        for model_name, features_dir in MODEL_DIRS.items():
+        for model_name, features_dir in model_items:
             if (model_name, 'img', cohort) in done_keys and \
                (model_name, 'both', cohort) in done_keys:
                 continue

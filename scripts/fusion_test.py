@@ -7,7 +7,7 @@ UNI2 alone (and CPSformer alone) on driver-mutation prediction and survival?
 Late fusion: z-score each block on the training fold, concatenate, same
 classifier family as the canonical runs.
 
-Usage (GPU6):  ../python_wrapper.sh fusion_test.py
+Usage (CPU):  ../python_wrapper.sh fusion_test.py
 """
 import os, sys, warnings
 import numpy as np
@@ -23,9 +23,8 @@ PROJECT = '/export/home/kongyan/project/newcellformer'
 MUT_DIR = '/export/home/kongyan/project/cellformer/data/HCmuta'
 
 BLOCKS = {
-    'UNI2':  f'{PROJECT}/features_UNI2',
-    'CPS':   f'{PROJECT}/features_cpsformer_v2',
-    'CPSv1': f'{PROJECT}/features_cpsformer',
+    'UNI2': f'{PROJECT}/features_UNI2',
+    'CPS':  f'{PROJECT}/features_cpsformer_v2',   # the evaluated full_v2 checkpoint
 }
 COHORTS = ['BLCA','BRCA','CESC','COAD','DLBC','ESCA','GBM','HNSC','KIRC','KIRP',
            'LGG','LIHC','LUAD','LUSC','OV','PAAD','PRAD','READ','STAD','THCA','THYM','UCEC']
@@ -92,11 +91,9 @@ def main():
                 continue
             Xi = {n: b.loc[common].values for n, b in blocks.items()}
             configs = {
-                'UNI2':  Xi['UNI2'],
-                'CPS':   Xi['CPS'],
-                'CPSv1': Xi['CPSv1'],
-                'UNI2+CPS':   np.hstack([Xi['UNI2'], Xi['CPS']]),
-                'UNI2+CPSv1': np.hstack([Xi['UNI2'], Xi['CPSv1']]),
+                'UNI2': Xi['UNI2'],
+                'CPS': Xi['CPS'],
+                'UNI2+CPS': np.hstack([Xi['UNI2'], Xi['CPS']]),
             }
             for name, X in configs.items():
                 m, s = svm_cv(X, y)
@@ -109,7 +106,7 @@ def main():
           .to_string(float_format='%.4f'))
     piv = df.pivot_table(values='mean_auc', index=['cohort', 'gene'], columns='config')
     from scipy.stats import wilcoxon
-    for cfg in ['UNI2+CPS', 'UNI2+CPSv1']:
+    for cfg in ['UNI2+CPS']:
         d = (piv[cfg] - piv['UNI2']).dropna()
         _, p = wilcoxon(d)
         print(f'{cfg} vs UNI2: Δ={d.mean():+.4f} n={len(d)} p={p:.2e}  '
