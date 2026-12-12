@@ -27,6 +27,13 @@ from utils.utils import NTXentLoss
 import torch.nn.functional as F
 
 PKL = '/export/home/kongyan/project/newcellformer/data/merged_train_1000_watershed.pkl'
+# architecture presets of the controlled variants (the losses are set on the command line:
+# --w_con 0 is the no-SAC control); 'full' is CPSformer-E itself
+VARIANTS = {
+    'full': dict(),
+    'app_only': dict(graph_mode='none', set_encoder='mean', use_pos=False),   # mean pool, no coordinates
+    'no_gat': dict(graph_mode='none', set_encoder='transformer', use_pos=True),
+}
 FEAT_DIR = './uni2_cellfeats'
 
 
@@ -86,6 +93,9 @@ def main():
     ap.add_argument('--alpha', type=float, default=0.1)
     ap.add_argument('--gamma', type=float, default=0.1)
     ap.add_argument('--delta', type=float, default=0.8)
+    ap.add_argument('--w_con', type=float, default=None,
+                    help='weight of the contrastive term (default 1-alpha-gamma); 0 = no-SAC control')
+    ap.add_argument('--variant', default='full', choices=list(VARIANTS))
     ap.add_argument('--max_cells', type=int, default=2500)
     ap.add_argument('--typed', action='store_true',
                     help='add phenotype-cluster type embeddings (uni2_typed mode; '
@@ -95,8 +105,11 @@ def main():
     ap.add_argument('--resume', action='store_true', default=True)
     args = ap.parse_args()
     if args.out is None:
-        args.out = './checkpoints_revision/full_v2_enh_typed' if args.typed \
-            else './checkpoints_revision/full_v2_enh'
+        if args.variant != 'full':                          # never overwrite CPSformer-E itself
+            args.out = f'./checkpoints_revision_bneval/enh_{args.variant}'
+        else:
+            args.out = './checkpoints_revision/full_v2_enh_typed' if args.typed \
+                else './checkpoints_revision/full_v2_enh'
     torch.manual_seed(args.seed); np.random.seed(args.seed); random.seed(args.seed)
     device = torch.device('cuda')
 
@@ -127,7 +140,7 @@ def main():
 
     model = MILCellModelV2(num_classes=len(classes), distilled_path=None,
                            node_input='uni2_typed' if args.typed else
-                           'uni2_cached').to(device)
+                           'uni2_cached', **VARIANTS[args.variant]).to(device)
     tp = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f'[enh] trainable params {tp:,}', flush=True)
 
@@ -152,6 +165,7 @@ def main():
             f.write('epoch,lr,train_loss,val_loss,minutes\n')
     ntxent = NTXentLoss(batch_size=args.batch, temperature=args.temp, device='cuda')
     cls_crit = nn.CrossEntropyLoss()
+    w_con = (1 - args.alpha - args.gamma) if args.w_con is None else args.w_con
 
     def run_epoch(idxs, train):
         model.train(train)
@@ -218,7 +232,7 @@ def main():
                 z2v, _, _ = model(*pad(z2))
                 l_con, l_div, l_ins = cal_loss(z1v, z2v, ntxent)
                 l_cls = cls_crit(logits1, torch.tensor(lab, device=device))
-                loss = ((1 - args.alpha - args.gamma) * l_con + args.gamma * l_div
+                loss = (w_con * l_con + args.gamma * l_div
                         + args.alpha * l_ins + args.delta * l_cls)
             if torch.isnan(loss):
                 continue
@@ -242,7 +256,8 @@ def main():
         with open(log_path, 'a') as f:
             f.write(f'{ep},{opt.param_groups[0]["lr"]:.2e},{tr:.4f},{va:.4f},{mins:.1f}\n')
         print(f'[enh] ep{ep} tr={tr:.3f} va={va:.3f} ({mins:.0f} min)', flush=True)
-        ck = {'epoch': ep, 'num_classes': len(classes), 'model_state_dict': model.state_dict()}
+        ck = {'epoch': ep, 'num_classes': len(classes), 'variant': args.variant,
+              'preset': VARIANTS[args.variant], 'model_state_dict': model.state_dict()}
         if va < best:
             best = va
             torch.save(ck, os.path.join(args.out, 'best_model.pth'))

@@ -19,6 +19,7 @@ Models:
   built-in        CPSformer (full_v2), CPSformer_enh, CPSformer_enh_typed, UNI2,
                   GIGAPATH, ResNet50, CONCH
   --ckpt          additional MILCellModelV2 checkpoints, NAME=PATH (comma-separated)
+  --ckpt_enh      additional Enhanced-backbone checkpoints, NAME=PATH
   --cellmean      parameter-free controls: mean of the distilled ResNet-18 cell
                   features (distilled) or of UNI2's cell-crop features (uni2)
 
@@ -47,7 +48,8 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-DATA = '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl'
+DATA = (os.environ.get('CPS_DATA_ROOT', '/export/home/kongyan/project/newcellformer/data')
+       + '/robustness_task3_v3.pkl')      # same root as eval_suite.py
 N_ANCHORS = 400
 SEED = 11
 MAX_CELLS = 2500
@@ -266,6 +268,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--models', default='', help='comma-separated built-in names (see BUILTINS)')
     ap.add_argument('--ckpt', default='', help='additional v2 checkpoints: NAME=PATH[,NAME=PATH]')
+    ap.add_argument('--ckpt_enh', default='', help='additional Enhanced checkpoints: NAME=PATH[,NAME=PATH]')
     ap.add_argument('--cellmean', default='', help='comma-separated: distilled,uni2')
     ap.add_argument('--out', default='results_mosaic_paired.csv')
     ap.add_argument('--append', action='store_true')
@@ -283,6 +286,9 @@ def main():
     for item in [x.strip() for x in args.ckpt.split(',') if x.strip()]:
         n, path = item.split('=', 1)
         jobs.append((n, 'v2', path))
+    for item in [x.strip() for x in args.ckpt_enh.split(',') if x.strip()]:
+        n, path = item.split('=', 1)
+        jobs.append((n, 'enh', path))
     for h in [x.strip() for x in args.cellmean.split(',') if x.strip()]:
         jobs.append((f'cellmean_{h}', f'cellmean_{h}', h))
 

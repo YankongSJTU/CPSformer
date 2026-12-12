@@ -783,7 +783,9 @@ class MILCellModelV2(nn.Module):
                             x_graph = gconv(x_graph, ei)
                     x_graph = self.layer_norm(x_graph + res)
 
-            full = torch.zeros(N_max, self.d_model, device=device)
+            # the transformer-only control skips the LayerNorms, so x_graph is still
+            # half-precision under autocast: the scatter buffer must follow its dtype
+            full = torch.zeros(N_max, self.d_model, device=device, dtype=x_graph.dtype)
             full[vm] = x_graph
             gat_out.append(full)
             pad_mask.append(~vm)

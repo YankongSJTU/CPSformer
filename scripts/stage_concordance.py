@@ -26,8 +26,15 @@ from survival_threeway import parse_gdac_clinical, parse_stage
 
 PKL = '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl'
 CACHE = 'feat_cache'
-MODELS = ['CPSformer_enh', 'CPSformer_full_v2', 'UNI2', 'GIGAPATH',
-          'ResNet50', 'CONCH']
+MODELS = ['CPSformer_enh', 'CPSformer_enh_app_only_final',
+          'CPSformer_enh_no_gat_final', 'CPSformer_enh_no_sac_final',
+          'CPSformer_enh_app_only_no_cls_final', 'CPSformer_enh_no_cls_final',
+          'CPSformer_bne_full_v2_final', 'CPSformer_bne_full_v2_bestval',
+          'CPSformer_bne_app_only_final', 'CPSformer_bne_no_gat_final',
+          'CPSformer_bne_no_cls_final', 'CPSformer_bne_no_sac_final',
+          'CPSformer_full_v2',
+          'cellmean_uni2', 'cellmean_distilled',
+          'UNI2', 'GIGAPATH', 'ResNet50', 'CONCH']
 # TITAN removed 2026-12-09: its tile-level caches were random-init products
 # (loader matched 0 weights) and TITAN is a slide-level aggregator, not a
 # tile encoder — see eval_suite.load_fm.
@@ -102,10 +109,10 @@ def main():
             continue
         z = np.load(path)
         emb = {int(k.split('__')[0]): z[k] for k in z.files if '__global' in k}
-        sims = np.array([float(emb[a] @ emb[b]) for a, b, _, _ in pairs
-                         if a in emb and b in emb])
-        conc = sims[[p[2] for p in pairs]]
-        disc = sims[[not p[2] for p in pairs]]
+        valid = [(a, b, c) for a, b, c, _ in pairs if a in emb and b in emb]
+        sims = np.array([float(emb[a] @ emb[b]) for a, b, _ in valid])
+        conc = sims[[c for _, _, c in valid]]
+        disc = sims[[not c for _, _, c in valid]]
         delta = conc.mean() - disc.mean()
         lo, hi = boot_ci(conc), boot_ci(disc)
         # bootstrap the delta directly

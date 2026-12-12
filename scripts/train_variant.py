@@ -94,6 +94,8 @@ def parse_args():
     p.add_argument('--temp', type=float, default=0.1)
     p.add_argument('--val_split', type=float, default=0.1)
     p.add_argument('--num_workers', type=int, default=6)
+    p.add_argument('--prefetch_factor', type=int, default=2,
+                   help='batches prepared ahead per worker (about 2 GB of host memory each)')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--encoder_chunk_size', type=int, default=1024)
     p.add_argument('--save_every', type=int, default=10)
@@ -129,7 +131,9 @@ def build_loaders(opt):
     del full_data
 
     tr_loader = DataLoader(tr_ds, batch_size=opt.batch_size, shuffle=True,
-                           num_workers=opt.num_workers, collate_fn=custom_collate_fn,
+                           num_workers=opt.num_workers,
+                           prefetch_factor=opt.prefetch_factor if opt.num_workers > 0 else None,
+                           collate_fn=custom_collate_fn,
                            drop_last=True, pin_memory=True, persistent_workers=True)
     va_loader = DataLoader(va_ds, batch_size=opt.batch_size, shuffle=False,
                            num_workers=2, collate_fn=custom_collate_fn, pin_memory=True)

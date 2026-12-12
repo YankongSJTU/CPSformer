@@ -47,17 +47,21 @@ try:
 except ImportError:
     from models_v2 import MILCellModelV2            # cluster layout (revision/models_v2.py)
 
+# the batteries were built under this root on the cluster that produced them; on another
+# cluster set CPS_DATA_ROOT and CPS_CPTAC_ROOT instead of editing the paths
+_ROOT = os.environ.get('CPS_DATA_ROOT', '/export/home/kongyan/project/newcellformer/data')
+_CPTAC = os.environ.get('CPS_CPTAC_ROOT', './data_cptac')
 DATA = {
-    'task3': '/export/home/kongyan/project/newcellformer/data/robustness_task3_v3.pkl',
-    'task5': '/export/home/kongyan/project/newcellformer/data/task5_noise_1000_v1.pkl',
-    'taskB': '/export/home/kongyan/project/newcellformer/data/taskB_topology_control.pkl',
-    'taskD': '/export/home/kongyan/project/newcellformer/data/taskD_clinical_alignment_v2.pkl',
-    'task3_cptac': './data_cptac/robustness_task3_cptac.pkl',
-    'task6': '/export/home/kongyan/project/newcellformer/data/task6_multiscale_v2.pkl',
-    'taskCq': '/export/home/kongyan/project/newcellformer/data/taskC_queries.pkl',
-    'taskCg': '/export/home/kongyan/project/newcellformer/data/taskC_gallery.pkl',
-    'taskC_cptac_q': './data_cptac/taskC_cptac_queries.pkl',
-    'taskC_cptac_g': './data_cptac/taskC_cptac_gallery.pkl',
+    'task3': f'{_ROOT}/robustness_task3_v3.pkl',
+    'task5': f'{_ROOT}/task5_noise_1000_v1.pkl',
+    'taskB': f'{_ROOT}/taskB_topology_control.pkl',
+    'taskD': f'{_ROOT}/taskD_clinical_alignment_v2.pkl',
+    'task3_cptac': f'{_CPTAC}/robustness_task3_cptac.pkl',
+    'task6': f'{_ROOT}/task6_multiscale_v2.pkl',
+    'taskCq': f'{_ROOT}/taskC_queries.pkl',
+    'taskCg': f'{_ROOT}/taskC_gallery.pkl',
+    'taskC_cptac_q': f'{_CPTAC}/taskC_cptac_queries.pkl',
+    'taskC_cptac_g': f'{_CPTAC}/taskC_cptac_gallery.pkl',
 }
 
 FM_PATHS = {
@@ -102,14 +106,23 @@ def load_enh(ckpt_path, device):
     """Enhanced backbone: returns (uni2_encoder, cps_graph_model[, centroids]) —
     node features are produced by UNI2 at eval time exactly as during cache
     building.  Auto-detects the typed variant (type_embedding weights present)
-    and loads the k-means centroids for on-the-fly cluster assignment."""
+    and architectural controls (app_only via mlp_mean, no_gat via absent
+    gat_layers) from checkpoint metadata or state_dict keys."""
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
-    typed = any(k.startswith('type_embedding') for k in ckpt['model_state_dict'])
+    sd = ckpt['model_state_dict']
+    typed = any(k.startswith('type_embedding') for k in sd)
+    preset = dict(ckpt.get('preset', {}))
+    if not preset:
+        if any(k.startswith('mlp_mean') for k in sd):
+            preset = dict(graph_mode='none', set_encoder='mean', use_pos=False)
+        elif not any(k.startswith('gat_layers') for k in sd):
+            preset = dict(graph_mode='none', set_encoder='transformer', use_pos=True)
     m = MILCellModelV2(
         num_classes=ckpt.get('num_classes', 22),
         distilled_path=None,
-        node_input='uni2_typed' if typed else 'uni2_cached').to(device)
-    m.load_state_dict(ckpt['model_state_dict'], strict=True)
+        node_input='uni2_typed' if typed else 'uni2_cached',
+        **preset).to(device)
+    m.load_state_dict(sd, strict=True)
     m.eval()
     uni2 = load_fm('UNI2', device)
     if not typed:

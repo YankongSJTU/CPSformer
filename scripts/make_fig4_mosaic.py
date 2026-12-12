@@ -1,121 +1,146 @@
-"""Figure 4 — the mosaic (population-motif) test: the paper's core new result.
+"""Figure 4 — the mosaic (population-motif) test under the paired protocol.
 
-Data: results_mosaic_400.csv (400-anchor run, 370 valid; CPSformer + CPSformer_enh
-+ 3 FM baselines). Output overwrites results/fig4_mosaic_test.pdf.
+Data: the statistics written by mosaic_stats400.py for the paired mosaic run
+(results_mosaic_paired_{fm,graph}_stats.csv: per model the SAME / MIXED /
+MIXED_MATCHED levels, the gaps with bootstrap 95% CIs, and the gaps in pooled-SD units).
+Only the models listed in ROWS are drawn, so stale or partially trained rows can never
+reach the figure by accident.  Output overwrites results/fig4_mosaic_test.pdf.
+
+usage: python make_fig4_mosaic.py <dir with *_stats.csv> [output dir]
 """
-import pandas as pd
-import numpy as np
+import os
+import sys
+
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle, FancyArrowPatch
+import pandas as pd
+from matplotlib.patches import FancyArrowPatch, Rectangle
 
-C = {'CPSformer': '#2a78d6', 'CPSformer_enh': '#b5179e', 'CPSformer_enh_typed': '#e08fc6',
-     'UNI2': '#eb6834', 'ResNet50': '#6250d6', 'CONCH': '#c98500', 'GIGAPATH': '#1baf7a',
-     'TITAN': '#e87ba4'}
-plt.rcParams.update({'font.size': 8.5, 'axes.linewidth': 0.6, 'axes.grid': True,
-                     'grid.alpha': 0.25, 'grid.linewidth': 0.4, 'legend.frameon': False,
-                     'pdf.fonttype': 42})
+# rows of panels (b, c), top to bottom; colour follows the encoder as in Figures 2, 3 and 5
+ROWS = [
+    ('enh_no_sac_final', 'UNI2-host: Type-only (no SAC)', '#8b1e6b'),
+    ('CPSformer_enh', 'CPSformer-E (UNI2, full stack)', '#b5179e'),
+    ('enh_no_gat_final', 'UNI2-host: Transformer only', '#c74eb3'),
+    ('enh_app_only_final', 'UNI2-host: Mean+MLP (3.4M)', '#d978c8'),
+    ('enh_app_only_no_cls_final', 'UNI2-host: Mean+MLP, pure SAC (δ=0)', '#2b8a89'),
+    ('enh_no_cls_final', 'UNI2-host: Full stack, pure SAC (δ=0)', '#5aa8a7'),
+    ('bne_full_v2_final', 'CPSformer (distilled, full stack)', '#2a78d6'),
+    ('bne_app_only_final', 'Distilled: Mean+MLP', '#639ee3'),
+    ('bne_no_cls_final', 'Distilled: Pure SAC (δ=0)', '#1d5da8'),
+    ('UNI2_mean', 'UNI2 (seam-free mean)', '#eb6834'),
+    ('UNI2', 'UNI2 (tiled)', '#eb6834'),
+    ('GIGAPATH', 'GigaPATH', '#1baf7a'),
+    ('CONCH', 'CONCH', '#c98500'),
+    ('ResNet50', 'ResNet-50', '#6250d6'),
+    ('cellmean_uni2', 'Cell-mean (UNI2, untrained)', '#898781'),
+    ('cellmean_distilled', 'Cell-mean (distilled, untrained)', '#898781'),
+]
+INK, INK2, MUTED, GRID, AXIS = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#c3c2b7'
+plt.rcParams.update({"font.size": 7.2, 'axes.linewidth': 0.6, 'axes.edgecolor': AXIS,
+                     'xtick.color': INK2, 'ytick.color': INK, 'text.color': INK,
+                     'axes.labelcolor': INK2, 'legend.frameon': False, 'pdf.fonttype': 42})
 
 
 def schematic(ax):
-    """Panel a: protocol schematic — anchor, SAME mosaic, MIXED mosaic."""
-    ax.set_xlim(0, 10.6); ax.set_ylim(0, 4.6); ax.axis('off'); ax.grid(False)
+    """Panel a: the three mosaics every anchor is compared with (tiles square on the page).
+    The partner rules are spelled out in the caption; here only the names."""
+    SX, SY = 1.0, 0.195                        # tile sides tuned for square tiles at figsize (8.8, 4.4)
+    Y0 = 1.65                                  # bottom of the mosaics
+    ax.set_xlim(-0.25, 10.45); ax.set_ylim(0.05, 3.45); ax.axis('off')
 
-    def cell(ax, x, y, tone):
-        ax.add_patch(Rectangle((x, y), 1, 1, facecolor=tone, edgecolor='white', lw=1.2))
-        # little dots = motif instances
-        for dx, dy in [(0.3, 0.3), (0.55, 0.55)]:
-            ax.add_patch(plt.Circle((x + dx, y + dy), 0.09, color='white', alpha=0.85))
+    def tile(x, y, tone):
+        ax.add_patch(Rectangle((x, y), SX, SY, facecolor=tone, edgecolor='#fcfcfb', lw=1.2))
 
-    # anchor
-    cell(ax, 0.3, 2.2, '#2a78d6')
-    ax.text(0.8, 1.85, 'anchor\n(1000²)', ha='center', fontsize=7)
-    # SAME mosaic
-    for i, (x, y) in enumerate([(3.2, 3.2), (4.2, 3.2), (3.2, 2.2), (4.2, 2.2)]):
-        cell(ax, x, y, '#7aa9e0')
-    ax.text(3.95, 1.85, 'SAME mosaic\n(2000², 4× same type)', ha='center', fontsize=7)
-    # MIXED mosaic
-    tones = ['#7aa9e0', '#f0a882', '#b3a5ec', '#e8cf8a']
-    for (x, y), t in zip([(6.9, 3.2), (7.9, 3.2), (6.9, 2.2), (7.9, 2.2)], tones):
-        cell(ax, x, y, t)
-    ax.text(7.65, 1.85, 'MIXED mosaic\n(2000², 4 different types)', ha='center', fontsize=7)
-    # arrows
-    for tx in (3.95, 7.65):
-        ax.add_patch(FancyArrowPatch((1.45, 2.7), (tx - 1.05, 2.7),
-                                     arrowstyle='->', mutation_scale=9, color='#555555'))
-    ax.text(5.0, 4.3, 'thesis:  sim(anchor, SAME) ≫ sim(anchor, MIXED)',
-            ha='center', fontsize=8, style='italic')
-    ax.text(5.0, 0.35, 'partners chosen by density signature (model-independent)',
-            ha='center', fontsize=6.5, color='#666666')
+    def mosaic(x, anchor, tones, title):
+        for i, (dx, dy) in enumerate([(0, SY), (SX, SY), (0, 0), (SX, 0)]):
+            tile(x + dx, Y0 + dy, anchor if i == 0 else tones[i - 1])
+        ax.text(x + SX, Y0 - 0.14, title, ha='center', va='top', fontsize=6.5, color=INK,
+                linespacing=1.15)
+
+    blue, light = '#2a78d6', '#7aa9e0'
+    others = ['#f0a882', '#b3a5ec', '#e8cf8a']
+    xs = (2.6, 5.4, 8.2)
+    tile(0.0, Y0 + SY / 2, blue)
+    ax.text(SX / 2, Y0 - 0.14, 'anchor', ha='center', va='top', fontsize=6.5, color=INK)
+    mosaic(xs[0], blue, [light] * 3, 'SAME')
+    mosaic(xs[1], blue, others, 'MIXED')
+    mosaic(xs[2], blue, others, 'MIXED-\nMATCHED')
+    for x in xs:                               # arcs above the tiles: the anchor against each mosaic
+        ax.add_patch(FancyArrowPatch((SX / 2, Y0 + 2 * SY + 0.08), (x + SX, Y0 + 2 * SY + 0.08),
+                                     arrowstyle='-|>', connectionstyle=f'arc3,rad={-0.65 / x:.3f}',
+                                     mutation_scale=6, color=MUTED, lw=0.7, shrinkA=0, shrinkB=0))
+    ax.text(5.1, 0.22, 'the same anchors, partners and cell subsamples for every model',
+            ha='center', fontsize=5.6, color=MUTED)
 
 
 def main():
-    import sys, os
-    src = sys.argv[1] if len(sys.argv) > 1 else 'results_mosaic_400.csv'
+    src = sys.argv[1] if len(sys.argv) > 1 else 'results'
     outdir = sys.argv[2] if len(sys.argv) > 2 else '.'
-    df = pd.read_csv(src)
-    df['i'] = df.groupby(['model', 'condition']).cumcount()
-    p = df.pivot_table(index=['model', 'i'], columns='condition', values='sim').dropna()
-    p['d'] = p['SAME'] - p['MIXED']
+    st = pd.concat([pd.read_csv(os.path.join(src, f)) for f in os.listdir(src)
+                    if f.endswith('_stats.csv')]).drop_duplicates('model', keep='last').set_index('model')
+    rows = [(k, lab, c) for k, lab, c in ROWS if k in st.index]
+    missing = [k for k, _, _ in ROWS if k not in st.index]
+    if missing:
+        print('not in the statistics (left out):', missing)
 
-    models = ['CPSformer', 'CPSformer_enh', 'CPSformer_enh_typed', 'UNI2', 'ResNet50', 'CONCH']
-    labels = {'CPSformer': 'CPSformer', 'CPSformer_enh': 'CPSformer-E',
-              'CPSformer_enh_typed': 'CPSformer-E-typed'}
-    fig, axes = plt.subplots(1, 3, figsize=(9.2, 2.7),
-                             gridspec_kw={'width_ratios': [1.25, 1, 1]})
+    fig, axes = plt.subplots(1, 3, figsize=(8.8, 4.4), gridspec_kw={'width_ratios': [1.9, 1.45, 0.85]})
     schematic(axes[0])
-    axes[0].set_title('(a) Mosaic protocol', fontsize=9)
+    axes[0].set_title('(a) Paired mosaic protocol', fontsize=9, loc='left')
 
-    # (b) SAME / MIXED levels with per-anchor CI
-    ax = axes[1]
-    x = np.arange(len(models))
-    rng = np.random.default_rng(3)
-    for k, cond in enumerate(['SAME', 'MIXED']):
-        for j, m in enumerate(models):
-            v = p.loc[m][cond].values
-            pos = j + (k - 0.5) * 0.36
-            bp = ax.boxplot([v], positions=[pos], widths=0.3, showfliers=False,
-                            patch_artist=True, medianprops=dict(lw=1.0, color='#222222'),
-                            boxprops=dict(facecolor=C[m], alpha=0.45 if cond == 'MIXED' else 0.9,
-                                          edgecolor=C[m], lw=0.8),
-                            whiskerprops=dict(lw=0.7), capprops=dict(lw=0.7))
-    ax.set_xticks(x)
-    ax.set_xticklabels([labels.get(m, m) for m in models], rotation=18, ha='right', fontsize=7.5)
-    ax.set_ylabel('cos(anchor, mosaic)')
-    ax.set_title('(b) Similarity levels', fontsize=9)
-    from matplotlib.patches import Patch
-    ax.legend(handles=[Patch(fc='#999999', alpha=0.9, label='SAME'),
-                       Patch(fc='#999999', alpha=0.45, label='MIXED')],
-              fontsize=7, loc='lower left')
+    y = list(range(len(rows)))[::-1]
+    for ax, col, lo, hi, mcol, mlo, mhi, xlabel, title in (
+            (axes[1], 'gap', 'gap_lo', 'gap_hi', 'gap_matched', 'gap_matched_lo', 'gap_matched_hi',
+             'Gap in cos(anchor, mosaic)', '(b) Composition-discrimination gap'),
+            (axes[2], 'gap_sd_units', None, None, 'gap_matched_sd_units', None, None,
+             'Gap / pooled SD', '(c) Standardised gap')):
+        for yi, (k, lab, c) in zip(y, rows):
+            r = st.loc[k]
+            if lo:
+                ax.plot([r[lo], r[hi]], [yi, yi], color=c, lw=1.2, solid_capstyle='round', zorder=2)
+                ax.plot([r[mlo], r[mhi]], [yi, yi], color=c, lw=1.2, solid_capstyle='round', zorder=2)
+            ax.plot(r[col], yi, 'o', ms=5.0, color=c, markeredgecolor='#fcfcfb', markeredgewidth=0.9, zorder=3)
+            ax.plot(r[mcol], yi, 'o', ms=5.0, markerfacecolor='#fcfcfb', markeredgecolor=c,
+                    markeredgewidth=1.3, zorder=3)
+        # subtle horizontal separators between model groups
+        for sep_after in (5, 8, 13):
+            if sep_after < len(rows) - 1:
+                y_sep = (y[sep_after] + y[sep_after + 1]) / 2.0
+                ax.axhline(y_sep, color=GRID, lw=0.8, ls='--', zorder=1)
+        ax.axvline(0, color=AXIS, lw=0.8, zorder=1)
+        ax.set_yticks(y)
+        ax.set_yticklabels([lab for _, lab, _ in rows], fontsize=7.0)
+        ax.set_ylim(-2.4, len(rows) - 0.1)           # the band below the rows holds the legend
+        ax.set_xlabel(xlabel, fontsize=7.5)
+        ax.set_title(title, fontsize=9, loc='left')
+        ax.grid(axis='x', color=GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        for s in ('top', 'right', 'left'):
+            ax.spines[s].set_visible(False)
+        ax.tick_params(axis='y', length=0)
+        ax.tick_params(axis='x', labelsize=7)
+    axes[2].tick_params(axis='y', labelleft=False)
 
-    # (c) per-anchor gap
-    ax = axes[2]
-    for j, m in enumerate(models):
-        d = p.loc[m]['d'].values
-        jitter = rng.uniform(-0.13, 0.13, len(d))
-        ax.scatter(np.full(len(d), j) + jitter, d, s=4, color=C[m], alpha=0.35, lw=0)
-        md = np.median(d)
-        ax.plot([j - 0.22, j + 0.22], [md, md], color=C[m], lw=2.0)
-    ax.axhline(0, color='#888888', lw=0.8, ls=':')
-    ax.set_xticks(x)
-    ax.set_xticklabels([labels.get(m, m) for m in models], rotation=18, ha='right', fontsize=7.5)
-    ax.set_ylabel('Δ = SAME − MIXED')
-    ax.set_ylim(-0.5, 1.05)
-    ax.set_title('(c) Composition-discrimination gap', fontsize=9)
-    # annotate significance
-    from scipy.stats import wilcoxon
-    for j, m in enumerate(models):
-        d = p.loc[m]['d'].values
-        _, pv = wilcoxon(d)
-        star = '***' if pv < 1e-4 else ('**' if pv < 1e-2 else ('n.s.' if pv > 0.05 else '*'))
-        top = np.percentile(d, 99) + 0.05
-        ax.text(j, top, star, ha='center', fontsize=7.5, color='#222222')
+    # annotate key comparison points cleanly on the right of each point
+    for idx_ann in (0, 1, 4):
+        if idx_ann < len(rows):
+            rk = st.loc[rows[idx_ann][0]]
+            axes[1].text(max(rk.gap, rk.gap_matched) + 0.032, y[idx_ann],
+                         f'{rk.gap:+.2f} / {rk.gap_matched:+.2f}',
+                         ha='left', va='center', fontsize=6.2, color=INK2)
+    axes[1].set_xlim(-0.02, 0.62)
+    h = [plt.Line2D([], [], marker='o', ls='', color=INK2, ms=5.5,
+                    label='SAME − MIXED'),
+         plt.Line2D([], [], marker='o', ls='', markerfacecolor='#fcfcfb', markeredgecolor=INK2,
+                    markeredgewidth=1.4, ms=5.5, label='SAME − MIXED-MATCHED (density-matched)'),
+         plt.Line2D([], [], color=INK2, lw=1.2, label='bootstrap 95% CI, 370 anchors')]
+    axes[1].legend(handles=h, fontsize=6.8, loc='lower left', ncol=1, handletextpad=0.3,
+                   borderaxespad=0.1, labelspacing=0.3)
 
-    fig.tight_layout()
-    fig.savefig(os.path.join(outdir, 'fig4_mosaic_test.pdf'), bbox_inches='tight')
-    fig.savefig(os.path.join(outdir, 'fig4_mosaic_test.png'), dpi=300, bbox_inches='tight')
-    print('saved fig4_mosaic_test.pdf/png (400 anchors)')
+    fig.tight_layout(w_pad=1.0)
+    for ext in ('pdf', 'png'):
+        fig.savefig(os.path.join(outdir, f'fig4_mosaic_test.{ext}'), dpi=300, bbox_inches='tight')
+    print('saved fig4_mosaic_test.pdf/png;', len(rows), 'rows')
 
 
 if __name__ == '__main__':

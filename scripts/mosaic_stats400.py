@@ -52,6 +52,8 @@ def main():
     ap.add_argument('--csv', default='results_mosaic_paired.csv')
     ap.add_argument('--emb', default=None)
     ap.add_argument('--out_prefix', default='results_mosaic400')
+    ap.add_argument('--refs', default='CPSformer_enh,CPSformer',
+                    help='reference models; every other model is compared with each by paired gaps')
     args = ap.parse_args()
     df = pd.read_csv(args.csv)
     models = list(dict.fromkeys(df.model))
@@ -75,7 +77,7 @@ def main():
 
     # paired comparisons: every model against the reference(s) it is meant to explain
     pairs = []
-    for ref in ('CPSformer_enh', 'CPSformer'):
+    for ref in [r for r in args.refs.split(',') if r]:
         if ref not in models:
             continue
         for m in models:
