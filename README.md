@@ -1,10 +1,19 @@
-# CPSformer: Cell Patch Set Transformer for Pathology Image Analysis
+# CPSformer: Dissecting Cell-Population Representations in Histopathology
 
 [![PyTorch](https://img.shields.io/badge/PyTorch-1.12+-ee4c37.svg)](https://pytorch.org/)
 [![Python](https://img.shields.io/badge/Python-3.10-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-BSD%203--orange.svg)](LICENSE)
 
-**CPSformer** (Cell Patch Set Transformer) is a graph-based framework for whole-slide image (WSI) analysis in computational pathology. It models pathology images as **cell-level graphs** — where each cell is a node with visual and spatial features, and edges capture cell-cell spatial relationships — enabling interpretable, structure-aware representation learning for cancer diagnosis, prognosis prediction, and treatment response.
+Official code repository for **"Dissecting Cell-Population Representations in Histopathology: Objective, Host Features, and Auxiliary Supervision versus Spatial Graph Topology"** (*Patterns* submission).
+
+**CPSformer** (Cell Patch Set Transformer) provides a compact (3.4–6.8M-parameter) cell-population representation framework and a **58-model, dual-host controlled dissection suite** separating three forces commonly conflated in computational pathology: (i) spatial graph architecture, (ii) pre-training objective (scale-agnostic contrastive learning vs. auxiliary cancer-type supervision), and (iii) the frozen visual host supplying nuclear features (distilled ResNet-18 student vs. UNI2-h).
+
+### Key Findings (58-Model Dual-Host Dissection)
+
+- **Spatial graph topology adds zero measurable gain on either host**: across both distilled ResNet-18 and UNI2-h cell crops, a 3.4M-parameter appearance-only mean-pooling MLP (no coordinates, no graph, no transformer) matches or surpasses the full two-scale GAT–transformer across TCGA cross-scale retrieval, external CPTAC retrieval, stain robustness, and paired mosaics (all paired p ≥ 0.32).
+- **Auxiliary cancer-type supervision ($\mathcal{L}_{\mathrm{cls}}$) drives cross-type gains over foundation models**: removing $\mathcal{L}_{\mathrm{cls}}$ ($\delta = 0$) drops CPSformer-E's density-matched mosaic gap by 76% (+0.181 → +0.044, tying tiled UNI2 at p = 0.90) and returns LUAD/LUSC hard-negative Top-1 below UNI2 (0.444–0.468 vs. 0.602); removing SAC ($w_{\mathrm{con}} = 0$) inflates cross-type scores (+0.414 mosaic, 0.821 LUAD/LUSC) while destroying within-type margin and pathological stage concordance (p = 0.595).
+- **Pure zero-label SAC ($\delta = 0$) delivers an architecture-free geometric gain**: a 3.4M mean-pooling MLP trained with pure SAC on UNI2 cell crops (1.5 GPU-hours, zero cancer labels) expands cross-scale positive–negative margin 9.2× over untrained cell-mean pooling (+0.046 → +0.420; full stack +0.440, 72–80% above UNI2's +0.244), achieves the highest external CPTAC retrieval (R@1@300 = 0.975 vs. UNI2 0.960), removes mosaic density confounding (+0.071 → +0.070), and preserves within-type stage concordance (p = 0.042).
+- **Six leak-free clinical benchmarks & transparent audit**: patient-level nested CV across 19–22 TCGA cohorts (survival DSS/OS, driver mutation, 22-way classification, BRCA drug sensitivity, CRC MSI-H) with explicit documentation of four corrected methodological confounds (mosaic density confounding, black-canvas baseline anchors, training-time BatchNorm drift in the frozen distilled student, and clinical fold/epoch leakage).
 
 ## Overview
 
@@ -428,7 +437,9 @@ CPSformer/
 │   ├── extract_cps_clinical.py / models_fm_cpsformer_msi.py  # clinical features (full_v2) / legacy MSI model
 │   ├── extract_uni2_cellfeats.py / cluster_ids.py # UNI2 cell-feature / phenotype caches
 │   ├── make_figures.py / make_fig4_mosaic.py / make_fig5_clinical.py /
-│   │   make_supplementary_v5.py / write_clinical_text.py / md2docx.py
+│   │   make_table1_mosaic.py / profile_table.py / stage_concordance.py /
+│   │   make_supplementary_v6.py / write_clinical_text.py / cellpress_refs.py /
+│   │   md2docx.py / lane.sh
 │   └── utils/                  # datasets / loaders / losses
 ├── nucseg_modules/
 │   ├── nucseg_pipeline.py     # Segmentation orchestrator
@@ -442,14 +453,14 @@ CPSformer/
 
 ## Citation
 
-If you use CPSformer in your research, please cite:
+If you use CPSformer or the controlled dissection suite in your research, please cite:
 
 ```bibtex
-@article{cpsformer2026,
-  title={CPSformer: Cell Patch Set Transformer for Pathology Image Analysis},
-  author={},
-  journal={},
-  year={2024}
+@article{kong2026cpsformer,
+  title={Dissecting Cell-Population Representations in Histopathology: Objective, Host Features, and Auxiliary Supervision versus Spatial Graph Topology},
+  author={Kong, Yan and Lu, Hui},
+  journal={Patterns (submitted)},
+  year={2026}
 }
 ```
 
@@ -459,40 +470,39 @@ This project is released under the BSD 3-Clause License. See [LICENSE](LICENSE) 
 
 ## Acknowledgments
 
-- Foundation model features: [UNI2](https://github.com/mahmoodlab/UNI), [CONCH](https://github.com/MahmoodLab/CONCH), [TITAN](https://github.com/dccxi/TITAN),[CHIEF](https://github.com/hms-dbmi/CHIEF).
+- Foundation model features: [UNI2](https://github.com/mahmoodlab/UNI), [CONCH](https://github.com/MahmoodLab/CONCH), [TITAN](https://github.com/dccxi/TITAN), [CHIEF](https://github.com/hms-dbmi/CHIEF), [Prov-GigaPath](https://github.com/prov-gigapath/prov-gigapath).
 - Nucleus segmentation models trained on H&E histopathology datasets
-- TCGA project for providing publicly available cancer genomics and pathology data
+- TCGA and CPTAC projects for providing publicly available cancer genomics and pathology data
 
-## Updated pipeline (December 2026) — corrected evaluation & the mosaic protocol
+## Updated pipeline (December 2026) — 58-model dual-host dissection & paired mosaic protocol
 
-The repository now carries the **complete revised pipeline** accompanying the
-Patterns submission, in place at the top level. Headline changes:
+The repository carries the **complete revised pipeline** accompanying the
+*Patterns* submission, with all scripts under `scripts/`. Headline updates:
 
+- **Dual-host controlled dissection** (`scripts/train_variant.py`, `scripts/train_enhanced.py`,
+  `scripts/lane.sh`): matched architecture controls (`app_only` 3.4M mean+MLP, `no_gat`
+  transformer-only, `gcn`, `sage`, `k1_only`, `k2_only`, `no_edge_w`, `coord_only`,
+  `random_init`), three-seed replicates, and four-level objective controls (`--delta 0` pure
+  SAC, joint SAC + $0.8\,\mathcal{L}_{\mathrm{cls}}$, `--w_con 0` type-only, and untrained
+  cell-mean pooling) across both frozen visual hosts (distilled ResNet-18 with `--bn_eval`
+  and UNI2-h).
 - **Corrected, training-consistent evaluation** (`scripts/eval_suite.py` /
-  `scripts/metrics_suite.py`): the legacy evaluation divided coordinates by 1000
-  (collapsing every positional-embedding index to 0) and omitted ImageNet
-  normalization; Task-B labels were swapped. Both are fixed, with bootstrap
-  CIs and paired Wilcoxon tests throughout.
-- **Real two-scale graph with functional edge weights** (`scripts/models.py`,
-  `MILCellModelV2`): disjoint rank rings (local = self + 7 nearest; global =
-  ranks 8–39) and distance-decay weights fed into attention (`edge_dim=1`).
-  Ablations report nulls honestly (neither change helps retrieval).
-- **Enhanced backbone (CPSformer-E)** (`scripts/extract_uni2_cellfeats.py` →
-  `scripts/train_enhanced.py`): the identical graph stack pre-trained directly on
-  UNI2 cell-crop embeddings; evaluated via `scripts/eval_suite.py --kind enh`.
-- **Mosaic protocol** (`scripts/mosaic_test.py` + `scripts/mosaic_stats400.py`): the direct,
-  annotation-free test of population-motif similarity (400 anchors).
-- **Canonical, leak-free downstream benchmarks** (`scripts/survival_threeway.py`,
-  `scripts/mutation_canonical.py`, `scripts/fusion_test.py`, `scripts/classify_crossmodel.py`).
-- **Clinical features of the evaluated checkpoint** (`scripts/extract_cps_clinical.py`):
-  replaces the legacy extractor, which loaded a different model class and a
-  checkpoint that was not the one evaluated in the stress tests and the mosaic.
-- **Leak-free MSI-H and drug-response benchmarks** (`scripts/msi_clean_benchmark.py`,
-  `scripts/drug_clean_benchmark.py`): deterministic patient-level cross-validation
-  and no test-set model selection. `msi_clean_benchmark.py --part B2` re-trains the
-  earlier MSI protocol's architecture (`scripts/models_fm_cpsformer_msi.py`) under
-  nested CV and reproduces its leakage (hash-randomised folds + best-epoch-on-test)
-  fold by fold.
+  `scripts/metrics_suite.py` / `scripts/profile_table.py` / `scripts/stage_concordance.py`):
+  fixes coordinate normalization, ImageNet normalization, BatchNorm drift (`--bn_eval`), and
+  Task-B label order; computes bootstrap 95% CIs, paired Wilcoxon tests, external CPTAC
+  retrieval, and within-type pathological stage concordance across 2,285 pairs.
+- **Paired, density-matched mosaic protocol** (`scripts/mosaic_test.py`,
+  `scripts/mosaic_stats400.py`, `scripts/make_table1_mosaic.py`): 370 shared anchors across
+  SAME, MIXED, and MIXED-MATCHED conditions, with native single-region FM anchors, seam-free
+  `*-mean` FM controls, untrained `cellmean` controls, and pooled-SD standardised gaps.
+- **Canonical, leak-free clinical benchmarks** (`scripts/survival_threeway.py`,
+  `scripts/mutation_canonical.py`, `scripts/fusion_test.py`, `scripts/classify_crossmodel.py`,
+  `scripts/drug_clean_benchmark.py`, `scripts/msi_clean_benchmark.py`,
+  `scripts/extract_cps_clinical.py`): features extracted from the evaluated checkpoint under
+  deterministic patient-level nested CV with no test-set model selection.
+- **Figures, tables & supplementary workbook** (`scripts/make_figures.py`,
+  `scripts/make_fig4_mosaic.py`, `scripts/make_fig5_clinical.py`,
+  `scripts/make_supplementary_v6.py`, `scripts/cellpress_refs.py`, `scripts/md2docx.py`).
 
 One-click workflow:
 

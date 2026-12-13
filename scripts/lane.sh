@@ -23,7 +23,7 @@
 #        [SHARED=0|1 MIN_GPU_MB=<free MiB needed>] bash _lane.sh
 #   SHARED=1: the card is held by other users as well (compute mode Default), so instead
 #   of waiting for an empty card the lane waits for MIN_GPU_MB of free device memory.
-R=/export/home/kongyan/project/cellformer2/revision
+R=${WORK_DIR:-$(pwd)}
 Q=$R/queue_bne
 GPU=${GPU:?set GPU}; NODE=${NODE:?set NODE}; MIN_MEM_GB=${MIN_MEM_GB:-135}
 WORKERS=${WORKERS:-5}; PREFETCH=${PREFETCH:-1}; SHARED=${SHARED:-0}; MIN_GPU_MB=${MIN_GPU_MB:-0}
@@ -59,7 +59,8 @@ while true; do
   V=""
   for list in $NODE $OTHER; do
     for v in $(grep -v '^#' $Q/pending_$list.txt 2>/dev/null); do
-      if mkdir $Q/claim_$v 2>/dev/null; then V=$v; break 2; fi
+      [ -d "$Q/done_$v" ] || [ -d "$Q/failed_$v" ] && continue
+      if mkdir "$Q/claim_$v" 2>/dev/null; then V=$v; break 2; fi
     done
   done
   [ -z "$V" ] && { echo "LANE_DONE nothing left to claim $(date)" >> $LOG; exit 0; }
