@@ -1,0 +1,32 @@
+{
+  "CPSformer_E": {
+    "mean_delta": -0.011755279916454338,
+    "median_delta": -0.0010222697129803615,
+    "n_cohorts": 19,
+    "wilcoxon_p": 0.9529838562011719
+  },
+  "CPSformer_E_app_only": {
+    "mean_delta": -0.011006847250940576,
+    "median_delta": 0.0006909346881970313,
+    "n_cohorts": 19,
+    "wilcoxon_p": 0.9529838562011719
+  },
+  "CPSformer_E_no_cls": {
+    "mean_delta": 0.009638058110128616,
+    "median_delta": 0.01814532624527021,
+    "n_cohorts": 19,
+    "wilcoxon_p": 0.25792694091796875
+  },
+  "CPSformer_E_pure_sac": {
+    "mean_delta": 0.003093013016514601,
+    "median_delta": 0.006486133129244842,
+    "n_cohorts": 19,
+    "wilcoxon_p": 0.8287849426269531
+  },
+  "cellmean_uni2": {
+    "mean_delta": -0.0013353823471069766,
+    "median_delta": 0.0007609542127932079,
+    "n_cohorts": 19,
+    "wilcoxon_p": 0.9217147827148438
+  }
+}
