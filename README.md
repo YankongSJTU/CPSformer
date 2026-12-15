@@ -13,7 +13,7 @@ Official code repository for **"Dissecting Cell-Population Representations in Hi
 - **Spatial graph topology adds zero measurable gain on either host**: across both distilled ResNet-18 and UNI2-h cell crops, a 3.4M-parameter appearance-only mean-pooling MLP (no coordinates, no graph, no transformer) matches or surpasses the full two-scale GAT–transformer across TCGA cross-scale retrieval, external CPTAC retrieval, stain robustness, and paired mosaics (all paired p ≥ 0.32).
 - **Auxiliary cancer-type supervision ($\mathcal{L}_{\mathrm{cls}}$) drives cross-type gains over foundation models**: removing $\mathcal{L}_{\mathrm{cls}}$ ($\delta = 0$) drops CPSformer-E's density-matched mosaic gap by 76% (+0.181 → +0.044, tying tiled UNI2 at p = 0.90) and returns LUAD/LUSC hard-negative Top-1 below UNI2 (0.444–0.468 vs. 0.602); removing SAC ($w_{\mathrm{con}} = 0$) inflates cross-type scores (+0.414 mosaic, 0.821 LUAD/LUSC) while destroying within-type margin and pathological stage concordance (p = 0.595).
 - **Pure zero-label SAC ($\delta = 0$) delivers an architecture-free geometric gain**: a 3.4M mean-pooling MLP trained with pure SAC on UNI2 cell crops (1.5 GPU-hours, zero cancer labels) expands cross-scale positive–negative margin 9.2× over untrained cell-mean pooling (+0.046 → +0.420; full stack +0.440, 72–80% above UNI2's +0.244), achieves the highest external CPTAC retrieval (R@1@300 = 0.975 vs. UNI2 0.960), removes mosaic density confounding (+0.071 → +0.070), and preserves within-type stage concordance (p = 0.042).
-- **Six leak-free clinical benchmarks & transparent audit**: patient-level nested CV across 19–22 TCGA cohorts (survival DSS/OS, driver mutation, 22-way classification, BRCA drug sensitivity, CRC MSI-H) with explicit documentation of four corrected methodological confounds (mosaic density confounding, black-canvas baseline anchors, training-time BatchNorm drift in the frozen distilled student, and clinical fold/epoch leakage).
+- **Six leak-free clinical benchmarks, completed into a 2×2 architecture-by-objective dissection of the UNI2 host & transparent audit**: patient-level nested CV across 19–22 TCGA cohorts (survival DSS/OS, driver mutation, 22-way classification, BRCA drug sensitivity, CRC MSI-H) scores the distilled model, four UNI2 cell-crop encoders (full stack and mean-pooling MLP under each objective) and the untrained mean of the same cell crops on identical patients, folds and heads. Graph layers never beat the mean-pooling MLP (small significant losses on DSS, mutation and drug response); the host swap that lifts external retrieval 0.774 → 0.975 leaves every clinical endpoint within noise of the distilled model; the auxiliary type loss lifts only the label-mirroring 22-way classification (0.915 vs UNI2 0.845); no trained cell-crop encoder beats the untrained mean of its inputs on drug response or MSI-H (0.618 vs 0.767); no encoder adds value over clinical covariates. Four corrected methodological confounds are documented (mosaic density confounding, black-canvas baseline anchors, training-time BatchNorm drift in the frozen distilled student, and clinical fold/epoch leakage).
 
 ## Overview
 
@@ -347,6 +347,33 @@ Regions and masks are produced by `scripts/1_prepare_data.sh`
 "CPSformer (distilled)" is the re-trained `full_v2` checkpoint in
 `checkpoints_revision_best.zip`.
 
+**UNI2 cell-crop clinical feature libraries** (CPSformer-E family, Table 2 rows
+"UNI2 cell crops"): `scripts/extract_enh_clinical.py` embeds the nuclei of every
+clinical region with frozen UNI2-h exactly as in pre-training (bilinear 224,
+ImageNet normalisation, fp16; `--max_cells 100` nuclei per region, deterministic
+per-region permutation) and writes **five** region-level libraries from one pass —
+CPSformer-E (`full_v2_enh`), `enh_app_only` (Mean+MLP, SAC + L_cls),
+`enh_app_only_no_cls` (Mean+MLP, pure SAC), `enh_no_cls` (full stack, pure SAC) and
+the untrained `cellmean_uni2` mean — into
+`features_{cpsformer_enh,cpsformer_enh_app_only,cpsformer_enh_pure_sac,cpsformer_enh_no_cls,cellmean_uni2}<suffix>/`
+(≈400 crops s⁻¹ on one A800; 34.7M crops for the 22 cohorts). Range-tagged shards
+(`--row_start/--row_end`) are merged with `--merge_ranges`; a second pass with all
+nuclei (`--max_cells 2500 --suffix _fullcells`, COAD/READ/BRCA) checks the cap.
+`scripts/lane_enh_clin.sh` distributes cohorts over GPUs through an NFS queue and
+`scripts/shard_enh_clin.sh` runs one row-range shard:
+
+```bash
+python scripts/extract_enh_clinical.py --cohorts COAD --max_cells 100 \
+    --out_parent $CPS_FEATURE_ROOT --ref_dir $CPS_FEATURE_ROOT/features_UNI2 --workers 8
+python scripts/extract_enh_clinical.py --merge_ranges --cohorts BRCA --suffix _fullcells
+```
+
+`scripts/run_enh_clinical_suite.py --phase A|B --task {msi,drug,classify,survival_dss,survival_os,mutation,fusion}`
+then runs the canonical benchmarks of the table below on the five libraries (importing
+the benchmark modules directly, so folds, seeds and heads are bit-identical) and writes
+`results_enh_clinical*/`. `scripts/pretrain_clinical_overlap.py` quantifies how much the
+clinical cohorts overlap the pre-training corpus (91.6% of benchmark patients).
+
 ## Downstream Tasks
 
 The canonical clinical benchmarks of the paper (patient-level cross-validation,
@@ -360,6 +387,7 @@ no test-set model selection, 95% bootstrap CIs):
 | Tumour type (22-way) | `scripts/classify_crossmodel.py --model M` | RBF-SVM probe, 5-fold balanced accuracy |
 | Drug response (BRCA) | `scripts/drug_clean_benchmark.py` | patient-mean features, per-compound RBF-SVR, fold-wise standardisation |
 | MSI-H (COAD/READ) | `scripts/msi_clean_benchmark.py --part A\|B1\|B2\|summary` | frozen features + 4 heads; frozen CPSformer-E; supervised graph arms (leakage audit) |
+| All six, UNI2 cell-crop family | `scripts/run_enh_clinical_suite.py --phase A\|B --task msi\|drug\|classify\|survival_dss\|survival_os\|mutation\|fusion` | the five UNI2 cell-crop libraries (CPSformer-E, Mean+MLP × 2 objectives, full-stack pure SAC, untrained cell mean) on the protocols above |
 
 Feature libraries are read from the `MODEL_DIRS` / `FEATURE_DIRS` dictionaries at
 the top of each script (`features_<encoder>/{cohort}.fm_feature.csv` for the
@@ -435,10 +463,12 @@ CPSformer/
 │   │   classify_crossmodel.py                     # canonical downstream
 │   ├── drug_clean_benchmark.py / msi_clean_benchmark.py   # leak-free drug / MSI-H benchmarks
 │   ├── extract_cps_clinical.py / models_fm_cpsformer_msi.py  # clinical features (full_v2) / legacy MSI model
+│   ├── extract_enh_clinical.py / run_enh_clinical_suite.py    # UNI2 cell-crop clinical libraries (5 encoders) + benchmarks
+│   │   lane_enh_clin.sh / shard_enh_clin.sh / pretrain_clinical_overlap.py   # queue lanes, shards, corpus overlap
 │   ├── extract_uni2_cellfeats.py / cluster_ids.py # UNI2 cell-feature / phenotype caches
 │   ├── make_figures.py / make_fig4_mosaic.py / make_fig5_clinical.py /
 │   │   make_table1_mosaic.py / profile_table.py / stage_concordance.py /
-│   │   make_supplementary_v6.py / write_clinical_text.py / cellpress_refs.py /
+│   │   make_supplementary_v7.py / write_clinical_text.py / cellpress_refs.py /
 │   │   md2docx.py / lane.sh
 │   └── utils/                  # datasets / loaders / losses
 ├── nucseg_modules/
@@ -500,9 +530,15 @@ The repository carries the **complete revised pipeline** accompanying the
   `scripts/drug_clean_benchmark.py`, `scripts/msi_clean_benchmark.py`,
   `scripts/extract_cps_clinical.py`): features extracted from the evaluated checkpoint under
   deterministic patient-level nested CV with no test-set model selection.
+- **Clinical dissection of the UNI2 host** (`scripts/extract_enh_clinical.py`,
+  `scripts/run_enh_clinical_suite.py`, `scripts/lane_enh_clin.sh`, `scripts/shard_enh_clin.sh`,
+  `scripts/pretrain_clinical_overlap.py`): UNI2 cell-crop feature libraries for all 22 clinical
+  cohorts (≤100 nuclei per region, one UNI2 pass → five encoders incl. the untrained cell mean),
+  every clinical benchmark re-run on them with identical patients / folds / heads, a cap-100
+  vs all-nuclei check (COAD/READ/BRCA), and the pre-training/benchmark overlap audit.
 - **Figures, tables & supplementary workbook** (`scripts/make_figures.py`,
   `scripts/make_fig4_mosaic.py`, `scripts/make_fig5_clinical.py`,
-  `scripts/make_supplementary_v6.py`, `scripts/cellpress_refs.py`, `scripts/md2docx.py`).
+  `scripts/make_supplementary_v7.py`, `scripts/cellpress_refs.py`, `scripts/md2docx.py`).
 
 One-click workflow:
 
@@ -510,8 +546,9 @@ One-click workflow:
 bash scripts/1_prepare_data.sh      # WSI -> regions -> DeepLabv3(HENUC1000)+watershed -> cells pkl
 bash scripts/2_train.sh             # pre-train CPSformer + all controlled variants
 bash scripts/2b_train_enhanced.sh   # Enhanced backbone: UNI2 cell-feature cache + training
-bash scripts/3_extract_features.sh  # stress-test feature caches (+ extract_cps_clinical.py for the clinical libraries)
+bash scripts/3_extract_features.sh  # stress-test feature caches (+ extract_cps_clinical.py / extract_enh_clinical.py for the clinical libraries)
 bash scripts/4_run_downstream.sh    # survival (3-way) / mutation / classification / fusion / MSI-H / drug response
+                                    # (+ run_enh_clinical_suite.py for the UNI2 cell-crop family)
 bash scripts/5_stress_tests.sh      # stress suite + mosaic protocol + metrics with CIs
 ```
 
