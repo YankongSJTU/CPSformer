@@ -441,6 +441,15 @@ Download pre-trained model weights before running inference or fine-tuning:
 | Typed control checkpoint | `full_v2_enh_typed.zip` | 24 MB | Morphology-typed Enhanced backbone (16-cluster phenotype embedding control) — [Google Drive](https://drive.google.com/file/d/1I0g7-KobSNuJbDx4fLGfTDP0BufqtXo4/view?usp=sharing) |
 
 
+## Manuscript package (`paper/`)
+
+`paper/` holds the submitted article and everything it reports: `manuscript/` (full manuscript in Word and
+Markdown, Cell Press numbered-reference version, cover letter, highlights), `figures/` (Figures 1–5 and
+S1–S2 in PDF/PNG), `tables/` (Table 1 mosaic, Table 2 clinical benchmarks, `clinical_summary.csv`,
+`clinical_facts.json` with every paired test), `supplementary/` (36-sheet Supplementary Data workbook) and
+`results/` (stress-test metrics for all 58 models, paired mosaic tables, and the six clinical benchmarks incl.
+the five UNI2 cell-crop libraries at cap 100 and with all nuclei). Index: [`paper/README.md`](paper/README.md).
+
 ## Project Structure
 
 ```
@@ -554,4 +563,4 @@ bash scripts/5_stress_tests.sh      # stress suite + mosaic protocol + metrics w
 
 GPU selection must be via shell-level `CUDA_VISIBLE_DEVICES` (not in-Python
 `os.environ`). Pre-trained weights for all revision variants and the Enhanced backbone are
-in [`checkpoints_revision_best.zip`](https://drive.google.com/file/d/1mYg4jUbbfYqqJnZXBeHGfqMKVQKSd-bz/view?usp=sharing) (see the table above). Result figures/tables are not stored in Git.
+in [`checkpoints_revision_best.zip`](https://drive.google.com/file/d/1mYg4jUbbfYqqJnZXBeHGfqMKVQKSd-bz/view?usp=sharing) (see the table above). The final manuscript package (Word + Markdown manuscript, cover letter, highlights, all figures, Tables 1–2, the 36-sheet supplementary workbook and every CSV behind the figures) is under [`paper/`](paper/) — see [`paper/README.md`](paper/README.md).
