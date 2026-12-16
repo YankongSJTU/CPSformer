@@ -445,7 +445,7 @@ Download pre-trained model weights before running inference or fine-tuning:
 
 `paper/` holds the submitted article and everything it reports: `manuscript/` (full manuscript in Word and
 Markdown, Cell Press numbered-reference version, cover letter, highlights), `figures/` (Figures 1–5 and
-S1–S2 in PDF/PNG), `tables/` (Table 1 mosaic, Table 2 clinical benchmarks, `clinical_summary.csv`,
+S1–S2 in PDF/PNG; `panels/` holds Figure 4 a–c as separate files), `tables/` (Table 1 mosaic, Table 2 clinical benchmarks, `clinical_summary.csv`,
 `clinical_facts.json` with every paired test), `supplementary/` (37-sheet Supplementary Data workbook; `S1_Model_key`
 maps every model name used in the sheets to the raw run identifiers) and
 `results/` (stress-test metrics for all 58 models, paired mosaic tables, and the six clinical benchmarks incl.
