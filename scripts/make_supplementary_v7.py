@@ -28,6 +28,9 @@ import os
 import sys
 import pandas as pd
 from openpyxl import Workbook
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import model_names as MN  # noqa: E402
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
@@ -60,6 +63,7 @@ FROM_CSV = [
 GUIDE = [
     ('Sheet', 'Content', 'Source / protocol'),
     ('S0_Guide', 'This index, provenance and audit notes.', '—'),
+    ('S1_Model_key', 'Key to model names: the display name used in every sheet, the raw run/checkpoint identifiers it aggregates, visual host, architecture, objective, checkpoint, recipe and role (main / val-selected sensitivity / archive / audit). Run names in the sheets carry no version or suffix tags; S1 maps them back to the identifiers used by the code.', 'model_names.py.'),
     ('S2_task3', 'Dataset 1: nested cross-resolution retrieval on TCGA (300–900 px vs 1000-px parent). '
                  'Includes all corrected-recipe distilled variants (final epoch 30 and bestval sensitivity check, '
                  'plus 3 seeds), all Enhanced architecture/objective controls, untrained cell-means, and 4 FMs.',
@@ -175,7 +179,28 @@ def style_sheet(ws):
     ws.freeze_panes = 'A2'
 
 
+NAME_COLS = {'model': 'Model', 'model_a': 'Model A', 'model_b': 'Model B', 'arm': 'Model · head', 'variant': 'Model',
+             'config': 'Model', 'compare': 'Comparison', 'comparison': 'Comparison'}
+UNMAPPED = set()
+
+
+def rename_models(df):
+    """Replace raw run names by the display names of model_names.py in every name-bearing column."""
+    df = df.copy()
+    for col in [c for c in df.columns if c in NAME_COLS]:
+        def conv(v):
+            try:
+                return MN.display(v)
+            except KeyError:
+                UNMAPPED.add(f'{col}={v}')
+                return v
+        df[col] = df[col].map(conv)
+        df = df.rename(columns={col: NAME_COLS[col]})
+    return df
+
+
 def df_to_sheet(wb, name, df):
+    df = rename_models(df)
     ws = wb.create_sheet(title=name)
     ws.append(list(df.columns))
     for row in df.itertuples(index=False):
@@ -264,6 +289,8 @@ def main():
             folds = pd.concat([folds, pd.read_csv(os.path.join(ENH, 'msi', 'A_folds.csv'))], ignore_index=True)
             oof = pd.concat([oof, pd.read_csv(os.path.join(ENH, 'msi', 'A_oof.csv'))], ignore_index=True)
             summ = pd.concat([summ, pd.read_csv(os.path.join(ENH, 'msi', 'summary.csv'))], ignore_index=True)
+        superseded = lambda d: d[~d['arm'].str.startswith(('CPSformer_E_frozen/', 'UNI2_cellmean/'))]   # sparse-protocol runs replaced in 12-2026
+        folds, oof, summ = superseded(folds), superseded(oof), superseded(summ)
         df_to_sheet(wb, 'S17_msi_folds', folds)
         df_to_sheet(wb, 'S17b_msi_oof', oof)
         df_to_sheet(wb, 'S17c_msi_summary', summ)
@@ -273,7 +300,9 @@ def main():
         print(f'{"S17–S17d":22s} <- msi_clean/* + enh_clinical/msi/*')
 
     if os.path.exists(os.path.join(CSV, 'clinical_summary.csv')):
-        df_to_sheet(wb, 'S18_clinical_summary', pd.read_csv(os.path.join(CSV, 'clinical_summary.csv')))
+        cs = pd.read_csv(os.path.join(CSV, 'clinical_summary.csv'))
+        cs = cs[~cs['model'].isin(['CPSformer_E_frozen', 'UNI2_cellmean'])]      # superseded sparse-protocol MSI rows
+        df_to_sheet(wb, 'S18_clinical_summary', cs)
         print(f'{"S18_clinical_summary":22s} <- clinical_summary.csv')
 
     # ---- S19–S21: clinical dissection of the UNI2 host ----
@@ -334,6 +363,16 @@ def main():
     else:
         print('[skip] S21_phaseB_check: no full-cell results yet')
 
+    # ---- S1: model key (display name -> raw run names, host, architecture, objective, checkpoint, role) ----
+    key = pd.DataFrame(MN.model_key_table())
+    ws = wb.create_sheet(title='S1_Model_key', index=1)
+    ws.append(list(key.columns))
+    for row in key.itertuples(index=False):
+        ws.append(list(row))
+    style_sheet(ws)
+    print(f'S1_Model_key           <- model_names.py ({len(key)} display names)')
+    if UNMAPPED:
+        print('WARNING unmapped names:', sorted(UNMAPPED))
     wb.save(OUT)
     print('saved', OUT, '| sheets:', len(wb.sheetnames))
 

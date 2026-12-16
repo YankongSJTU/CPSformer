@@ -446,7 +446,8 @@ Download pre-trained model weights before running inference or fine-tuning:
 `paper/` holds the submitted article and everything it reports: `manuscript/` (full manuscript in Word and
 Markdown, Cell Press numbered-reference version, cover letter, highlights), `figures/` (Figures 1–5 and
 S1–S2 in PDF/PNG), `tables/` (Table 1 mosaic, Table 2 clinical benchmarks, `clinical_summary.csv`,
-`clinical_facts.json` with every paired test), `supplementary/` (36-sheet Supplementary Data workbook) and
+`clinical_facts.json` with every paired test), `supplementary/` (37-sheet Supplementary Data workbook; `S1_Model_key`
+maps every model name used in the sheets to the raw run identifiers) and
 `results/` (stress-test metrics for all 58 models, paired mosaic tables, and the six clinical benchmarks incl.
 the five UNI2 cell-crop libraries at cap 100 and with all nuclei). Index: [`paper/README.md`](paper/README.md).
 
@@ -477,7 +478,7 @@ CPSformer/
 │   ├── extract_uni2_cellfeats.py / cluster_ids.py # UNI2 cell-feature / phenotype caches
 │   ├── make_figures.py / make_fig4_mosaic.py / make_fig5_clinical.py /
 │   │   make_table1_mosaic.py / profile_table.py / stage_concordance.py /
-│   │   make_supplementary_v7.py / write_clinical_text.py / cellpress_refs.py /
+│   │   make_supplementary_v7.py / model_names.py / write_clinical_text.py / cellpress_refs.py /
 │   │   md2docx.py / lane.sh
 │   └── utils/                  # datasets / loaders / losses
 ├── nucseg_modules/
@@ -547,7 +548,9 @@ The repository carries the **complete revised pipeline** accompanying the
   vs all-nuclei check (COAD/READ/BRCA), and the pre-training/benchmark overlap audit.
 - **Figures, tables & supplementary workbook** (`scripts/make_figures.py`,
   `scripts/make_fig4_mosaic.py`, `scripts/make_fig5_clinical.py`,
-  `scripts/make_supplementary_v7.py`, `scripts/cellpress_refs.py`, `scripts/md2docx.py`).
+  `scripts/make_supplementary_v7.py` + `scripts/model_names.py` (display names and the model key),
+  `scripts/cellpress_refs.py`, `scripts/md2docx.py`, `scripts/mendeley_add_refs.py` / `scripts/download_ref_pdfs.py`
+  for the Mendeley-cited manuscript and its open-access PDFs).
 
 One-click workflow:
 
