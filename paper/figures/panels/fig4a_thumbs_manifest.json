@@ -1,0 +1,1076 @@
+[
+ {
+  "anchor": 0,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 0,
+     "tumor_type": "LUSC",
+     "n_cells": 581,
+     "name": "",
+     "density_sig": [
+      581.0,
+      41.72069549560547,
+      478.0,
+      491.0
+     ],
+     "file": "a000_SAME_q0_e0.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 222,
+     "tumor_type": "LUSC",
+     "n_cells": 546,
+     "name": "",
+     "density_sig": [
+      546.0,
+      39.49855041503906,
+      493.5,
+      476.0
+     ],
+     "file": "a000_SAME_q1_e222.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 62,
+     "tumor_type": "LUSC",
+     "n_cells": 544,
+     "name": "",
+     "density_sig": [
+      544.0,
+      38.870792388916016,
+      505.0,
+      506.5
+     ],
+     "file": "a000_SAME_q2_e62.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 272,
+     "tumor_type": "LUSC",
+     "n_cells": 572,
+     "name": "",
+     "density_sig": [
+      572.0,
+      41.42849349975586,
+      538.5,
+      498.0
+     ],
+     "file": "a000_SAME_q3_e272.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 0,
+     "tumor_type": "LUSC",
+     "n_cells": 581,
+     "name": "",
+     "density_sig": [
+      581.0,
+      40.18338394165039,
+      478.0,
+      491.0
+     ],
+     "file": "a000_MIXED_q0_e0.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 76,
+     "tumor_type": "THCA",
+     "n_cells": 162,
+     "name": "",
+     "density_sig": [
+      162.0,
+      36.815738677978516,
+      456.5,
+      561.0
+     ],
+     "file": "a000_MIXED_q1_e76.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 171,
+     "tumor_type": "COAD",
+     "n_cells": 336,
+     "name": "",
+     "density_sig": [
+      336.0,
+      36.26541519165039,
+      474.5,
+      540.0
+     ],
+     "file": "a000_MIXED_q2_e171.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 20,
+     "tumor_type": "PRAD",
+     "n_cells": 296,
+     "name": "",
+     "density_sig": [
+      296.0,
+      40.23786926269531,
+      490.5,
+      514.5
+     ],
+     "file": "a000_MIXED_q3_e20.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 0,
+     "tumor_type": "LUSC",
+     "n_cells": 581,
+     "name": "",
+     "density_sig": [
+      581.0,
+      40.26972961425781,
+      478.0,
+      491.0
+     ],
+     "file": "a000_MIXED_MATCHED_q0_e0.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 181,
+     "tumor_type": "UCEC1",
+     "n_cells": 591,
+     "name": "",
+     "density_sig": [
+      591.0,
+      41.130157470703125,
+      460.0,
+      499.0
+     ],
+     "file": "a000_MIXED_MATCHED_q1_e181.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 2,
+     "tumor_type": "THYM",
+     "n_cells": 591,
+     "name": "",
+     "density_sig": [
+      591.0,
+      42.498199462890625,
+      490.0,
+      506.0
+     ],
+     "file": "a000_MIXED_MATCHED_q2_e2.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 135,
+     "tumor_type": "LGG",
+     "n_cells": 615,
+     "name": "",
+     "density_sig": [
+      615.0,
+      39.36399841308594,
+      478.0,
+      491.0
+     ],
+     "file": "a000_MIXED_MATCHED_q3_e135.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ },
+ {
+  "anchor": 74,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 74,
+     "tumor_type": "COAD",
+     "n_cells": 461,
+     "name": "",
+     "density_sig": [
+      461.0,
+      34.99840545654297,
+      427.0,
+      463.0
+     ],
+     "file": "a074_SAME_q0_e74.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 279,
+     "tumor_type": "COAD",
+     "n_cells": 476,
+     "name": "",
+     "density_sig": [
+      476.0,
+      39.365535736083984,
+      463.0,
+      476.5
+     ],
+     "file": "a074_SAME_q1_e279.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 218,
+     "tumor_type": "COAD",
+     "n_cells": 515,
+     "name": "",
+     "density_sig": [
+      515.0,
+      37.65078353881836,
+      472.0,
+      530.0
+     ],
+     "file": "a074_SAME_q2_e218.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 321,
+     "tumor_type": "COAD",
+     "n_cells": 449,
+     "name": "",
+     "density_sig": [
+      449.0,
+      39.61857986450195,
+      459.0,
+      522.0
+     ],
+     "file": "a074_SAME_q3_e321.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 74,
+     "tumor_type": "COAD",
+     "n_cells": 461,
+     "name": "",
+     "density_sig": [
+      461.0,
+      35.246768951416016,
+      427.0,
+      463.0
+     ],
+     "file": "a074_MIXED_q0_e74.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 268,
+     "tumor_type": "READ",
+     "n_cells": 356,
+     "name": "",
+     "density_sig": [
+      356.0,
+      37.79269027709961,
+      573.0,
+      499.0
+     ],
+     "file": "a074_MIXED_q1_e268.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 16,
+     "tumor_type": "GBM",
+     "n_cells": 716,
+     "name": "",
+     "density_sig": [
+      716.0,
+      40.4228401184082,
+      488.0,
+      502.5
+     ],
+     "file": "a074_MIXED_q2_e16.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 194,
+     "tumor_type": "DLBC",
+     "n_cells": 634,
+     "name": "",
+     "density_sig": [
+      634.0,
+      40.421775817871094,
+      510.0,
+      517.5
+     ],
+     "file": "a074_MIXED_q3_e194.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 74,
+     "tumor_type": "COAD",
+     "n_cells": 461,
+     "name": "",
+     "density_sig": [
+      461.0,
+      35.05740737915039,
+      427.0,
+      463.0
+     ],
+     "file": "a074_MIXED_MATCHED_q0_e74.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 219,
+     "tumor_type": "LGG",
+     "n_cells": 484,
+     "name": "",
+     "density_sig": [
+      484.0,
+      38.78819274902344,
+      433.5,
+      490.0
+     ],
+     "file": "a074_MIXED_MATCHED_q1_e219.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 317,
+     "tumor_type": "READ",
+     "n_cells": 466,
+     "name": "",
+     "density_sig": [
+      466.0,
+      36.38743591308594,
+      401.5,
+      422.0
+     ],
+     "file": "a074_MIXED_MATCHED_q2_e317.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 346,
+     "tumor_type": "UCEC1",
+     "n_cells": 458,
+     "name": "",
+     "density_sig": [
+      458.0,
+      38.751197814941406,
+      438.0,
+      480.0
+     ],
+     "file": "a074_MIXED_MATCHED_q3_e346.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ },
+ {
+  "anchor": 142,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 142,
+     "tumor_type": "PRAD",
+     "n_cells": 367,
+     "name": "",
+     "density_sig": [
+      367.0,
+      37.00639724731445,
+      528.0,
+      515.0
+     ],
+     "file": "a142_SAME_q0_e142.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 128,
+     "tumor_type": "PRAD",
+     "n_cells": 407,
+     "name": "",
+     "density_sig": [
+      407.0,
+      39.96225357055664,
+      492.0,
+      474.0
+     ],
+     "file": "a142_SAME_q1_e128.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 120,
+     "tumor_type": "PRAD",
+     "n_cells": 338,
+     "name": "",
+     "density_sig": [
+      338.0,
+      39.82874298095703,
+      470.5,
+      467.5
+     ],
+     "file": "a142_SAME_q2_e120.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 20,
+     "tumor_type": "PRAD",
+     "n_cells": 296,
+     "name": "",
+     "density_sig": [
+      296.0,
+      40.7099723815918,
+      490.5,
+      514.5
+     ],
+     "file": "a142_SAME_q3_e20.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 142,
+     "tumor_type": "PRAD",
+     "n_cells": 367,
+     "name": "",
+     "density_sig": [
+      367.0,
+      39.63492965698242,
+      528.0,
+      515.0
+     ],
+     "file": "a142_MIXED_q0_e142.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 198,
+     "tumor_type": "READ",
+     "n_cells": 359,
+     "name": "",
+     "density_sig": [
+      359.0,
+      40.47722244262695,
+      521.0,
+      450.0
+     ],
+     "file": "a142_MIXED_q1_e198.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 74,
+     "tumor_type": "COAD",
+     "n_cells": 461,
+     "name": "",
+     "density_sig": [
+      461.0,
+      34.44791793823242,
+      427.0,
+      463.0
+     ],
+     "file": "a142_MIXED_q2_e74.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 82,
+     "tumor_type": "LIHC",
+     "n_cells": 150,
+     "name": "",
+     "density_sig": [
+      150.0,
+      43.460205078125,
+      383.0,
+      446.0
+     ],
+     "file": "a142_MIXED_q3_e82.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 142,
+     "tumor_type": "PRAD",
+     "n_cells": 367,
+     "name": "",
+     "density_sig": [
+      367.0,
+      38.96769714355469,
+      528.0,
+      515.0
+     ],
+     "file": "a142_MIXED_MATCHED_q0_e142.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 162,
+     "tumor_type": "COAD",
+     "n_cells": 375,
+     "name": "",
+     "density_sig": [
+      375.0,
+      39.440269470214844,
+      515.0,
+      529.0
+     ],
+     "file": "a142_MIXED_MATCHED_q1_e162.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 210,
+     "tumor_type": "COAD",
+     "n_cells": 372,
+     "name": "",
+     "density_sig": [
+      372.0,
+      41.68526840209961,
+      521.5,
+      493.5
+     ],
+     "file": "a142_MIXED_MATCHED_q2_e210.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 322,
+     "tumor_type": "BLCA",
+     "n_cells": 386,
+     "name": "",
+     "density_sig": [
+      386.0,
+      38.78050231933594,
+      535.5,
+      531.0
+     ],
+     "file": "a142_MIXED_MATCHED_q3_e322.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ },
+ {
+  "anchor": 215,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 215,
+     "tumor_type": "READ",
+     "n_cells": 220,
+     "name": "",
+     "density_sig": [
+      220.0,
+      35.26516342163086,
+      505.5,
+      555.0
+     ],
+     "file": "a215_SAME_q0_e215.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 87,
+     "tumor_type": "READ",
+     "n_cells": 220,
+     "name": "",
+     "density_sig": [
+      220.0,
+      40.45696258544922,
+      470.0,
+      448.0
+     ],
+     "file": "a215_SAME_q1_e87.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 252,
+     "tumor_type": "READ",
+     "n_cells": 281,
+     "name": "",
+     "density_sig": [
+      281.0,
+      36.989776611328125,
+      568.0,
+      507.0
+     ],
+     "file": "a215_SAME_q2_e252.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 291,
+     "tumor_type": "READ",
+     "n_cells": 288,
+     "name": "",
+     "density_sig": [
+      288.0,
+      39.42024230957031,
+      498.0,
+      614.5
+     ],
+     "file": "a215_SAME_q3_e291.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 215,
+     "tumor_type": "READ",
+     "n_cells": 220,
+     "name": "",
+     "density_sig": [
+      220.0,
+      38.04194641113281,
+      505.5,
+      555.0
+     ],
+     "file": "a215_MIXED_q0_e215.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 342,
+     "tumor_type": "ESCA",
+     "n_cells": 397,
+     "name": "",
+     "density_sig": [
+      397.0,
+      40.34646987915039,
+      626.0,
+      499.0
+     ],
+     "file": "a215_MIXED_q1_e342.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 357,
+     "tumor_type": "GBM",
+     "n_cells": 288,
+     "name": "",
+     "density_sig": [
+      288.0,
+      38.885372161865234,
+      488.5,
+      571.0
+     ],
+     "file": "a215_MIXED_q2_e357.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 179,
+     "tumor_type": "HNSC",
+     "n_cells": 342,
+     "name": "",
+     "density_sig": [
+      342.0,
+      39.7585334777832,
+      437.5,
+      608.0
+     ],
+     "file": "a215_MIXED_q3_e179.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 215,
+     "tumor_type": "READ",
+     "n_cells": 220,
+     "name": "",
+     "density_sig": [
+      220.0,
+      36.984989166259766,
+      505.5,
+      555.0
+     ],
+     "file": "a215_MIXED_MATCHED_q0_e215.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 328,
+     "tumor_type": "STAD",
+     "n_cells": 213,
+     "name": "",
+     "density_sig": [
+      213.0,
+      34.490806579589844,
+      458.0,
+      578.0
+     ],
+     "file": "a215_MIXED_MATCHED_q1_e328.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 91,
+     "tumor_type": "PRAD",
+     "n_cells": 243,
+     "name": "",
+     "density_sig": [
+      243.0,
+      33.249000549316406,
+      483.0,
+      530.0
+     ],
+     "file": "a215_MIXED_MATCHED_q2_e91.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 365,
+     "tumor_type": "PAAD",
+     "n_cells": 232,
+     "name": "",
+     "density_sig": [
+      232.0,
+      37.97003173828125,
+      516.0,
+      489.5
+     ],
+     "file": "a215_MIXED_MATCHED_q3_e365.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ },
+ {
+  "anchor": 295,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 295,
+     "tumor_type": "LIHC",
+     "n_cells": 749,
+     "name": "",
+     "density_sig": [
+      749.0,
+      39.75495910644531,
+      491.0,
+      498.0
+     ],
+     "file": "a295_SAME_q0_e295.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 191,
+     "tumor_type": "LIHC",
+     "n_cells": 456,
+     "name": "",
+     "density_sig": [
+      456.0,
+      41.534080505371094,
+      555.5,
+      471.0
+     ],
+     "file": "a295_SAME_q1_e191.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 54,
+     "tumor_type": "LIHC",
+     "n_cells": 432,
+     "name": "",
+     "density_sig": [
+      432.0,
+      36.950904846191406,
+      526.0,
+      559.0
+     ],
+     "file": "a295_SAME_q2_e54.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 101,
+     "tumor_type": "LIHC",
+     "n_cells": 362,
+     "name": "",
+     "density_sig": [
+      362.0,
+      40.75735855102539,
+      481.0,
+      518.5
+     ],
+     "file": "a295_SAME_q3_e101.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 295,
+     "tumor_type": "LIHC",
+     "n_cells": 749,
+     "name": "",
+     "density_sig": [
+      749.0,
+      38.011077880859375,
+      491.0,
+      498.0
+     ],
+     "file": "a295_MIXED_q0_e295.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 277,
+     "tumor_type": "THYM",
+     "n_cells": 886,
+     "name": "",
+     "density_sig": [
+      886.0,
+      38.998294830322266,
+      486.5,
+      486.5
+     ],
+     "file": "a295_MIXED_q1_e277.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 236,
+     "tumor_type": "LGG",
+     "n_cells": 425,
+     "name": "",
+     "density_sig": [
+      425.0,
+      38.19218444824219,
+      462.0,
+      492.0
+     ],
+     "file": "a295_MIXED_q2_e236.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 76,
+     "tumor_type": "THCA",
+     "n_cells": 162,
+     "name": "",
+     "density_sig": [
+      162.0,
+      36.815738677978516,
+      456.5,
+      561.0
+     ],
+     "file": "a295_MIXED_q3_e76.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 295,
+     "tumor_type": "LIHC",
+     "n_cells": 749,
+     "name": "",
+     "density_sig": [
+      749.0,
+      37.50906753540039,
+      491.0,
+      498.0
+     ],
+     "file": "a295_MIXED_MATCHED_q0_e295.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 16,
+     "tumor_type": "GBM",
+     "n_cells": 716,
+     "name": "",
+     "density_sig": [
+      716.0,
+      38.56743621826172,
+      488.0,
+      502.5
+     ],
+     "file": "a295_MIXED_MATCHED_q1_e16.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 92,
+     "tumor_type": "DLBC",
+     "n_cells": 775,
+     "name": "",
+     "density_sig": [
+      775.0,
+      39.24498748779297,
+      493.0,
+      492.0
+     ],
+     "file": "a295_MIXED_MATCHED_q2_e92.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 115,
+     "tumor_type": "DLBC",
+     "n_cells": 777,
+     "name": "",
+     "density_sig": [
+      777.0,
+      39.85329818725586,
+      507.0,
+      513.0
+     ],
+     "file": "a295_MIXED_MATCHED_q3_e115.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ },
+ {
+  "anchor": 369,
+  "conditions": {
+   "SAME": [
+    {
+     "index": 369,
+     "tumor_type": "OV",
+     "n_cells": 191,
+     "name": "",
+     "density_sig": [
+      191.0,
+      38.35929489135742,
+      458.0,
+      474.0
+     ],
+     "file": "a369_SAME_q0_e369.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 367,
+     "tumor_type": "OV",
+     "n_cells": 202,
+     "name": "",
+     "density_sig": [
+      202.0,
+      38.23256301879883,
+      519.0,
+      485.5
+     ],
+     "file": "a369_SAME_q1_e367.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 72,
+     "tumor_type": "OV",
+     "n_cells": 208,
+     "name": "",
+     "density_sig": [
+      208.0,
+      39.885597229003906,
+      471.0,
+      543.5
+     ],
+     "file": "a369_SAME_q2_e72.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 81,
+     "tumor_type": "OV",
+     "n_cells": 201,
+     "name": "",
+     "density_sig": [
+      201.0,
+      35.649879455566406,
+      252.0,
+      413.0
+     ],
+     "file": "a369_SAME_q3_e81.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED": [
+    {
+     "index": 369,
+     "tumor_type": "OV",
+     "n_cells": 191,
+     "name": "",
+     "density_sig": [
+      191.0,
+      38.35929489135742,
+      458.0,
+      474.0
+     ],
+     "file": "a369_MIXED_q0_e369.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 29,
+     "tumor_type": "KIRC",
+     "n_cells": 316,
+     "name": "",
+     "density_sig": [
+      316.0,
+      39.370582580566406,
+      444.0,
+      473.0
+     ],
+     "file": "a369_MIXED_q1_e29.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 116,
+     "tumor_type": "LGG",
+     "n_cells": 167,
+     "name": "",
+     "density_sig": [
+      167.0,
+      44.15724182128906,
+      474.0,
+      459.0
+     ],
+     "file": "a369_MIXED_q2_e116.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 105,
+     "tumor_type": "PAAD",
+     "n_cells": 227,
+     "name": "",
+     "density_sig": [
+      227.0,
+      36.97504806518555,
+      436.0,
+      419.0
+     ],
+     "file": "a369_MIXED_q3_e105.jpg",
+     "quadrant": 3
+    }
+   ],
+   "MIXED_MATCHED": [
+    {
+     "index": 369,
+     "tumor_type": "OV",
+     "n_cells": 191,
+     "name": "",
+     "density_sig": [
+      191.0,
+      38.35929489135742,
+      458.0,
+      474.0
+     ],
+     "file": "a369_MIXED_MATCHED_q0_e369.jpg",
+     "quadrant": 0
+    },
+    {
+     "index": 175,
+     "tumor_type": "LGG",
+     "n_cells": 205,
+     "name": "",
+     "density_sig": [
+      205.0,
+      40.66524887084961,
+      486.0,
+      469.0
+     ],
+     "file": "a369_MIXED_MATCHED_q1_e175.jpg",
+     "quadrant": 1
+    },
+    {
+     "index": 139,
+     "tumor_type": "LGG",
+     "n_cells": 173,
+     "name": "",
+     "density_sig": [
+      173.0,
+      42.21440505981445,
+      467.0,
+      451.0
+     ],
+     "file": "a369_MIXED_MATCHED_q2_e139.jpg",
+     "quadrant": 2
+    },
+    {
+     "index": 124,
+     "tumor_type": "KIRP",
+     "n_cells": 186,
+     "name": "",
+     "density_sig": [
+      186.0,
+      37.98685073852539,
+      519.5,
+      431.5
+     ],
+     "file": "a369_MIXED_MATCHED_q3_e124.jpg",
+     "quadrant": 3
+    }
+   ]
+  }
+ }
+]

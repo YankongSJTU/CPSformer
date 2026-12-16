@@ -45,7 +45,8 @@ ROWS = [
     ('cellmean_distilled', 'Cell-mean (distilled crops, untrained)', '#898781'),
 ]
 INK, INK2, MUTED, GRID, AXIS = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#c3c2b7'
-TYPE_A, TYPE_O = '#2a78d6', ['#eb6834', '#1baf7a', '#c98500']      # anchor type / partner types
+TYPE_A, TYPE_O = '#2a78d6', ['#eb6834', '#1baf7a', '#c98500']      # anchor type / partner types (schematic)
+TYPE_O6 = TYPE_O + ['#7b4ea3', '#8c564b', '#17a2b8']                 # six partner types (real thumbnails)
 TILE_BG = '#f6f1ea'
 plt.rcParams.update({"font.size": 8, 'axes.linewidth': 0.6, 'axes.edgecolor': AXIS,
                      'xtick.color': INK2, 'ytick.color': INK, 'text.color': INK,
@@ -134,6 +135,85 @@ def panel_a(ax, fs=7.5, gap=1.25):
             ha='left', va='center', fontsize=fs - 1.4, color=MUTED)
 
 
+# ----------------------------------------------------------------------------- panel (a) with real regions
+def panel_a_thumbs(ax, thumbs_dir, anchor_id=0, fs=7.5, gap=1.25):
+    """Panel (a) drawn from real regions of the shared mosaic design (export_mosaic_thumbs.py):
+    anchor + its 9 partners, nucleus centroids overlaid, frame colour = tumour type."""
+    import json
+    from PIL import Image
+    man = json.load(open(os.path.join(thumbs_dir, 'manifest.json'), encoding='utf-8'))
+    rec = next(r for r in man if r['anchor'] == anchor_id)
+    conds = rec['conditions']
+    for c in conds.values():
+        for q in c:
+            q['tumor_type'] = 'UCEC' if q['tumor_type'] == 'UCEC1' else q['tumor_type']
+    anchor_type = conds['SAME'][0]['tumor_type']
+    others = [t for t in dict.fromkeys(q['tumor_type'] for c in ('MIXED', 'MIXED_MATCHED') for q in conds[c][1:])
+              if t != anchor_type]
+    cmap = {anchor_type: TYPE_A}
+    for i, t in enumerate(others):
+        cmap[t] = TYPE_O6[i % len(TYPE_O6)]
+    cmap.setdefault(anchor_type, TYPE_A)
+
+    S, T, Y = 1.9, 0.95, 1.75
+    xs = [4.1, 4.1 + S + gap, 4.1 + 2 * (S + gap)]
+    ax.set_xlim(0, xs[-1] + S + 0.45)
+    ax.set_ylim(0, 5.05)
+    ax.axis('off')
+
+    def show(x, y, size, item):
+        img = np.asarray(Image.open(os.path.join(thumbs_dir, item['file'])))
+        ax.imshow(img, extent=(x, x + size, y, y + size), origin='upper', zorder=1.5, interpolation='lanczos')
+        pos = np.load(os.path.join(thumbs_dir, item['file'].replace('.jpg', '.npy')))
+        ax.scatter(x + pos[:, 0] / 1000 * size, y + size - pos[:, 1] / 1000 * size, s=0.55,
+                   color=cmap[item['tumor_type']], lw=0, alpha=0.5, zorder=3)
+
+    for c in conds.values():
+        for q in c:
+            q['tumor_type'] = 'UCEC' if q['tumor_type'] == 'UCEC1' else q['tumor_type']
+    a0 = conds['SAME'][0]
+    show(0.25, Y, S, a0)
+    ax.add_patch(Rectangle((0.25, Y), S, S, facecolor='none', edgecolor=TYPE_A, lw=1.3, zorder=4))
+    ax.text(0.25 + S / 2, Y - 0.14, 'anchor region', ha='center', va='top', fontsize=fs, color=INK)
+    ax.text(0.25 + S / 2, Y - 0.46, f"{a0['tumor_type']}, {a0['n_cells']} nuclei\n(1000 × 1000 px, 40×)",
+            ha='center', va='top', fontsize=fs - 1.2, color=INK2, linespacing=1.2)
+
+    subs = {'SAME': lambda q: 'same type (' + q[1]['tumor_type'] + '), nearest in density\n'
+             + ' · '.join(str(x['n_cells']) for x in q[1:]) + ' nuclei',
+            'MIXED': lambda q: 'other types, random partners\n'
+             + ' · '.join(f"{x['tumor_type']} {x['n_cells']}" for x in q[1:]),
+            'MIXED_MATCHED': lambda q: 'other types, nearest in density\n'
+             + ' · '.join(f"{x['tumor_type']} {x['n_cells']}" for x in q[1:])}
+    for x, title, cond in zip(xs, ['SAME', 'MIXED', 'MIXED-MATCHED'], ['SAME', 'MIXED', 'MIXED_MATCHED']):
+        q = conds[cond]
+        for k, (dx, dy) in zip(range(4), [(0, T), (T, T), (0, 0), (T, 0)]):
+            show(x + dx, Y + dy, T, q[k])
+            ax.add_patch(Rectangle((x + dx, Y + dy), T, T, facecolor='none', edgecolor=cmap[q[k]['tumor_type']],
+                                   lw=1.1 if k == 0 else 0.6, zorder=4.5))
+        ax.add_patch(Rectangle((x, Y), S, S, facecolor='none', edgecolor=AXIS, lw=0.6, zorder=4.6))
+        ax.text(x + S / 2, Y - 0.14, title, ha='center', va='top', fontsize=fs, color=INK)
+        ax.text(x + S / 2, Y - 0.46, subs[cond](q), ha='center', va='top', fontsize=fs - 1.6, color=INK2,
+                linespacing=1.2)
+
+    yb = Y + S + 0.42
+    ax.plot([0.25 + S / 2, 0.25 + S / 2], [Y + S + 0.04, yb], color=MUTED, lw=0.7, zorder=2)
+    ax.plot([0.25 + S / 2, xs[-1] + S / 2], [yb, yb], color=MUTED, lw=0.7, zorder=2)
+    for x in xs:
+        ax.add_patch(FancyArrowPatch((x + S / 2, yb), (x + S / 2, Y + S + 0.05), arrowstyle='-|>',
+                                     mutation_scale=7, color=MUTED, lw=0.7, shrinkA=0, shrinkB=0, zorder=2))
+    ax.text(0.25, yb + 0.12, 'the region encoder z(·) is applied to the anchor and to each 2000 × 2000 px mosaic; '
+            'the statistic is cos(z(anchor), z(mosaic))', ha='left', va='bottom', fontsize=fs - 1.1, color=MUTED)
+    ax.text(xs[0], 0.62, 'gap = SAME − MIXED   (composition changes, density free to vary)',
+            ha='left', va='center', fontsize=fs - 0.7, color=INK)
+    ax.text(xs[0], 0.34, 'density-matched gap = SAME − MIXED-MATCHED   (composition changes, density held constant)',
+            ha='left', va='center', fontsize=fs - 0.7, color=INK)
+    for i, c in enumerate([TYPE_A] + TYPE_O6):
+        ax.scatter(xs[0] + i * 0.30, 4.78, s=13, color=c, lw=0, zorder=5)
+    ax.text(xs[0] + 1.2 + 0.9, 4.78, 'nucleus dots / frame colour = tumour type (blue = anchor type ' + anchor_type + ')', ha='left', va='center', fontsize=fs - 1.2, color=INK2)
+    ax.text(0.25, 0.06, f'real example: anchor #{anchor_id} of the shared design; anchors, partners and cell subsamples '
+            'shared by all 58 models (370 anchors)', ha='left', va='center', fontsize=fs - 1.4, color=MUTED)
+
+
 # ----------------------------------------------------------------------------- panels (b, c)
 def load_stats(src):
     fp = src if src.endswith('.csv') else os.path.join(src, 'all_complete_stats.csv')
@@ -200,14 +280,18 @@ def save(fig, outdir, name, dpi=600):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else 'results/mosaic_paired'
-    outdir = sys.argv[2] if len(sys.argv) > 2 else 'results'
+    src = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else 'results/mosaic_paired'
+    outdir = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith('--') else 'results'
+    thumbs = sys.argv[sys.argv.index('--thumbs') + 1] if '--thumbs' in sys.argv else None
+    anchor_id = int(sys.argv[sys.argv.index('--anchor') + 1]) if '--anchor' in sys.argv else 0
+    pa = (lambda ax, fs, gap=1.9: panel_a_thumbs(ax, thumbs, anchor_id, fs, gap)) if thumbs else panel_a
+    suffix = '_thumbs' if thumbs else ''
     st, rows = load_stats(src)
 
     # separate panels
     fig, ax = plt.subplots(figsize=(7.4, 3.1))
-    panel_a(ax, fs=7.6)
-    save(fig, outdir, 'fig4a_protocol')
+    pa(ax, fs=7.6)
+    save(fig, outdir, f'fig4a_protocol{suffix}')
 
     fig, ax = plt.subplots(figsize=(6.6, 4.8))
     draw_gap(ax, st, rows, 'gap', 'gap_lo', 'gap_hi', 'gap_matched', 'gap_matched_lo', 'gap_matched_hi',
@@ -224,9 +308,9 @@ def main():
 
     # combined figure for the manuscript
     fig = plt.figure(figsize=(10.4, 7.3))
-    gs = fig.add_gridspec(2, 1, height_ratios=[0.95, 1.6], hspace=0.18)
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.1, 1.55], hspace=0.18)
     ax_a = fig.add_subplot(gs[0])
-    panel_a(ax_a, fs=7.2, gap=4.2)
+    pa(ax_a, fs=7.2, gap=4.2)
     ax_a.set_aspect('equal', adjustable='datalim', anchor='W')
     ax_a.set_title('(a) Paired mosaic protocol', fontsize=9, loc='left')
     gs_bc = gs[1].subgridspec(1, 2, width_ratios=[1.9, 1.0], wspace=0.08)
@@ -237,7 +321,7 @@ def main():
     draw_gap(ax_c, st, rows, 'gap_sd_units', None, None, 'gap_matched_sd_units', None, None,
              'Gap / pooled SD', '(c) Standardised gap', labels=False, legend=False, fs=7.5)
     fig.subplots_adjust(left=0.02, right=0.99, top=0.96, bottom=0.07)
-    save(fig, outdir, 'fig4_mosaic_test', dpi=300)
+    save(fig, outdir, f'fig4_mosaic_test{suffix}', dpi=300)
     print(len(rows), 'rows')
 
 
